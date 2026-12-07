@@ -14,12 +14,12 @@ OcclusionCullingSettings:
 RenderSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 10
-  m_Fog: 0
-  m_FogColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
-  m_FogMode: 3
+  m_Fog: 1
+  m_FogColor: {r: 0.74, g: 0.8, b: 0.86, a: 1}
+  m_FogMode: 1
   m_FogDensity: 0.01
-  m_LinearFogStart: 0
-  m_LinearFogEnd: 300
+  m_LinearFogStart: 1500
+  m_LinearFogEnd: 9000
   m_AmbientSkyColor: {r: 0.212, g: 0.227, b: 0.259, a: 1}
   m_AmbientEquatorColor: {r: 0.114, g: 0.125, b: 0.133, a: 1}
   m_AmbientGroundColor: {r: 0.047, g: 0.043, b: 0.035, a: 1}
@@ -38,12 +38,12 @@ RenderSettings:
   m_ReflectionIntensity: 1
   m_CustomReflection: {fileID: 0}
   m_Sun: {fileID: 0}
-  m_IndirectSpecularColor: {r: 0.18028378, g: 0.22571412, b: 0.30692285, a: 1}
   m_UseRadianceAmbientProbe: 0
 --- !u!157 &3
 LightmapSettings:
   m_ObjectHideFlags: 0
-  serializedVersion: 12
+  serializedVersion: 13
+  m_BakeOnSceneLoad: 0
   m_GISettings:
     serializedVersion: 2
     m_BounceScale: 1
@@ -119,6 +119,76 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!1 &118394719
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 118394721}
+  - component: {fileID: 118394720}
+  m_Layer: 0
+  m_Name: Dunya
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &118394720
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 118394719}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3b9780edcb5446544aeba83ef2f6d081, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TSim.Runtime::TSim.Runtime.World.WorldBuilder
+  mapJson: {fileID: 4900000, guid: 0227ee2fab3744f42b3d23c9c0b22df6, type: 3}
+  rail: {fileID: 919132149155446097, guid: 9ab50d3a598c49a4bae0e7e60574e06a, type: 3}
+  katener: {fileID: 919132149155446097, guid: 39874b92a852fe9408d91ffb111faff0, type: 3}
+  sinyal: {fileID: 919132149155446097, guid: 6ddb078fcb38edd44a60dc786efc8123, type: 3}
+  makasSag: {fileID: 919132149155446097, guid: afc52754bc2b755478ba8817f66190e3, type: 3}
+  makasSol: {fileID: 919132149155446097, guid: c582a8b84bea6174a9ab08cc8fa16fec, type: 3}
+  kavsak: {fileID: 919132149155446097, guid: 597d183ccfb010b4d8e74d5dc8007104, type: 3}
+  istasyonKucuk: {fileID: 919132149155446097, guid: cc7797f0d88bd4f49b9b43eefea7f903, type: 3}
+  garBuyuk: {fileID: 919132149155446097, guid: cd6737d883f4e4b4bb796d723eaf1529, type: 3}
+  peron: {fileID: 919132149155446097, guid: af6a48b5be61c3b4aaad1659e339cc04, type: 3}
+  limanVinci: {fileID: 919132149155446097, guid: d016e2393ffecbc4ca31d4f80f5135e3, type: 3}
+  madenKulesi: {fileID: 919132149155446097, guid: d200147a5aeb6b64f8587099d5ea1d98, type: 3}
+  donerCukur: {fileID: 919132149155446097, guid: c8e82d672b976aa4589141def067a0b4, type: 3}
+  donerKopru: {fileID: 919132149155446097, guid: f557f873236a9e74c935a56152b4e98b, type: 3}
+  viyadukTabliye: {fileID: 919132149155446097, guid: f906a4f7f54b8684fa1802012e6d0480, type: 3}
+  viyadukAyak: {fileID: 919132149155446097, guid: b36b5fd3003f18440ab3c2ca5c24a97a, type: 3}
+  agacCam: {fileID: 919132149155446097, guid: 6b15e17bfd4046842bc5ade8259a71b0, type: 3}
+  agacYaprakli: {fileID: 919132149155446097, guid: 6ded83a9a7ecf0b429793a834dfdcfb1, type: 3}
+  kaya: {fileID: 919132149155446097, guid: 9ce60ef882598c348bc39941be940f49, type: 3}
+  binaApartman: {fileID: 919132149155446097, guid: e7049a193fdc21b49a0bac6000915178, type: 3}
+  binaOfis: {fileID: 919132149155446097, guid: f2c4f897cd3e78e4c8fde7e40d7ac871, type: 3}
+  binaDukkan: {fileID: 919132149155446097, guid: 8c29575f67fe0a245ba826ae90004573, type: 3}
+  ev: {fileID: 919132149155446097, guid: 2f27ecbd2406cb9419601ff63994066b, type: 3}
+  previewInEditor: 1
+  treeCount: 700
+  seed: 7
+--- !u!4 &118394721
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 118394719}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &330585543
 GameObject:
   m_ObjectHideFlags: 0
@@ -178,7 +248,7 @@ Camera:
     width: 1
     height: 1
   near clip plane: 0.3
-  far clip plane: 1000
+  far clip plane: 15000
   field of view: 60
   orthographic: 0
   orthographic size: 5
@@ -205,8 +275,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 330585543}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 1, z: -10}
+  m_LocalRotation: {x: 0.1596386, y: 0.36803418, z: -0.06429845, w: 0.9137462}
+  m_LocalPosition: {x: -650, y: 260, z: -420}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -248,14 +318,14 @@ MonoBehaviour:
   m_ScreenCoordScaleBias: {x: 0, y: 0, z: 0, w: 0}
   m_RequiresDepthTexture: 0
   m_RequiresColorTexture: 0
-  m_Version: 2
   m_TaaSettings:
-    quality: 3
-    frameInfluence: 0.1
-    jitterScale: 1
-    mipBias: 0
-    varianceClampScale: 0.9
-    contrastAdaptiveSharpening: 0
+    m_Quality: 3
+    m_FrameInfluence: 0.1
+    m_JitterScale: 1
+    m_MipBias: 0
+    m_VarianceClampScale: 0.9
+    m_ContrastAdaptiveSharpening: 0
+  m_Version: 2
 --- !u!1 &410087039
 GameObject:
   m_ObjectHideFlags: 0
@@ -282,14 +352,14 @@ Light:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 410087039}
   m_Enabled: 1
-  serializedVersion: 11
+  serializedVersion: 13
   m_Type: 1
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_Intensity: 2
   m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
-  m_CookieSize: 10
+  m_CookieSize2D: {x: 10, y: 10}
   m_Shadows:
     m_Type: 2
     m_Resolution: -1
@@ -334,8 +404,11 @@ Light:
   m_UseBoundingSphereOverride: 0
   m_UseViewFrustumForShadowCasterCull: 1
   m_ForceVisible: 0
-  m_ShadowRadius: 0
+  m_ShapeRadius: 0
   m_ShadowAngle: 0
+  m_LightUnit: 1
+  m_LuxAtDistance: 1
+  m_EnableSpotReflector: 1
 --- !u!4 &410087041
 Transform:
   m_ObjectHideFlags: 0
@@ -363,17 +436,23 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  m_Version: 3
   m_UsePipelineSettings: 1
   m_AdditionalLightsShadowResolutionTier: 2
-  m_LightLayerMask: 1
-  m_RenderingLayers: 1
   m_CustomShadowLayers: 0
-  m_ShadowLayerMask: 1
-  m_ShadowRenderingLayers: 1
   m_LightCookieSize: {x: 1, y: 1}
   m_LightCookieOffset: {x: 0, y: 0}
   m_SoftShadowQuality: 1
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1 &832575517
 GameObject:
   m_ObjectHideFlags: 0
@@ -430,3 +509,4 @@ SceneRoots:
   - {fileID: 330585546}
   - {fileID: 410087041}
   - {fileID: 832575519}
+  - {fileID: 118394721}
