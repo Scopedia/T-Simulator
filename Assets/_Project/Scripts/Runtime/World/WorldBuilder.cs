@@ -40,10 +40,15 @@ namespace TSim.Runtime.World
         [SerializeField] private GameObject binaDukkan;
         [SerializeField] private GameObject ev;
 
+        [Header("Zemin dokulari (0 cimen, 1 tarla, 2 kaya, 3 kum, 4 kar, 5 cakil)")]
+        [SerializeField] private Texture2D[] zeminDokulari = new Texture2D[6];
+        [SerializeField] private Texture2D[] zeminNormalleri = new Texture2D[6];
+
         [Header("Ayarlar")]
         [SerializeField] private bool previewInEditor = true;
         [SerializeField, Min(0)] private int treeCount = 9000;
         [SerializeField] private int seed = 7;
+        [SerializeField] private bool hideOverlaps = true;   // ust uste binen onemsiz hatlari gizle
 
         // Dunya olcusu (metre). 1 harita birimi = 10 m; harita yaklasik 10 x 7 km.
         private const float MinX = -4600f, MaxX = 5600f, MinZ = -3800f, MaxZ = 3800f;
@@ -66,6 +71,10 @@ namespace TSim.Runtime.World
         private Terrain _terrain;
 
         public MapData Map => _map;
+        // Tren gibi diger sistemler hatlari buradan okur (hat numarasi = harita.json'daki edge id).
+        public int LineCount => _edgeLines != null ? _edgeLines.Length : 0;
+        public Polyline2D Line(int edge) => _edgeLines[edge];
+        public float ModelScale => _fixScale;
 
         private void OnEnable()
         {
@@ -224,6 +233,7 @@ namespace TSim.Runtime.World
 
             _edgeLines = new Polyline2D[edges.Length];
             for (int i = 0; i < edges.Length; i++) _edgeLines[i] = new Polyline2D(pts[i]);
+            if (hideOverlaps) ResolveOverlaps();
 
             var rivers = _map.Rivers;
             _riverLines = new Polyline2D[rivers.Length];
@@ -520,12 +530,12 @@ namespace TSim.Runtime.World
 
             td.terrainLayers = new[]
             {
-                Layer(new Color(0.34f, 0.47f, 0.21f), 0.16f, 12f),   // 0 cimen
-                Layer(new Color(0.52f, 0.52f, 0.27f), 0.18f, 14f),   // 1 kuru cimen / tarla
-                Layer(new Color(0.47f, 0.44f, 0.40f), 0.20f, 10f),   // 2 kaya
-                Layer(new Color(0.74f, 0.68f, 0.52f), 0.10f, 8f),    // 3 kum
-                Layer(new Color(0.93f, 0.94f, 0.96f), 0.05f, 10f),   // 4 kar
-                Layer(new Color(0.36f, 0.33f, 0.30f), 0.22f, 3f),    // 5 cakil (ray yatagi, istasyon sahasi)
+                Layer(0, new Color(0.34f, 0.47f, 0.21f), 0.16f, 12f),   // 0 cimen
+                Layer(1, new Color(0.52f, 0.52f, 0.27f), 0.18f, 16f),   // 1 kuru cimen / tarla
+                Layer(2, new Color(0.47f, 0.44f, 0.40f), 0.20f, 20f),   // 2 kaya
+                Layer(3, new Color(0.74f, 0.68f, 0.52f), 0.10f, 10f),   // 3 kum
+                Layer(4, new Color(0.93f, 0.94f, 0.96f), 0.05f, 15f),   // 4 kar
+                Layer(5, new Color(0.36f, 0.33f, 0.30f), 0.22f, 4f),    // 5 cakil (ray yatagi, istasyon sahasi)
             };
             td.alphamapResolution = Res - 1;
             int ar = Res - 1;
@@ -541,7 +551,7 @@ namespace TSim.Runtime.World
                     float snow = Smooth01((h - 70f) / 15f);
                     float rock = Mathf.Max(Smooth01((h - 16f) / 14f), Smooth01((slope - 0.35f) / 0.3f)) * (1f - snow);
                     float sand = Smooth01((GroundY - 0.4f - h) / 1.5f) * (1f - rock - snow);
-                    float gravel = NearNode(x, z, 120f) ? Smooth01((40f - rd) / 15f) * 0.8f : 0f;   // istasyon sahasi
+                    float gravel = 0f;   // arazi dokusu 20 m'lik karelerden olustugu icin ince ray yatagini cizemiyor; ray modeli kendi yatagini tasiyor
                     gravel *= 1f - snow;
                     float rest = Mathf.Max(0f, 1f - rock - snow - sand - gravel);
                     float dry = Smooth01((Mathf.PerlinNoise(x * 0.0018f + 11f, z * 0.0018f + 7f) - 0.45f) / 0.2f);
@@ -593,8 +603,18 @@ namespace TSim.Runtime.World
         }
 
         // Benekli doku: dusuk frekansli gurultu, uzaktan bakinca tek renk durmasin.
-        private TerrainLayer Layer(Color baseColor, float variation, float tile)
+        private TerrainLayer Layer(int index, Color baseColor, float variation, float tile)
         {
+            // Hazir doku atanmissa onu kullan; yoksa asagida benekli doku uret.
+            if (zeminDokulari != null && index < zeminDokulari.Length && zeminDokulari[index] != null)
+            {
+                var hazir = Own(new TerrainLayer());
+                hazir.diffuseTexture = zeminDokulari[index];
+                if (zeminNormalleri != null && index < zeminNormalleri.Length)
+                    hazir.normalMapTexture = zeminNormalleri[index];
+                hazir.tileSize = new Vector2(tile, tile);
+                return hazir;
+            }
             const int size = 128;
             var tex = Own(new Texture2D(size, size, TextureFormat.RGBA32, true));
             var rng = new System.Random(seed + (int)(baseColor.r * 1000) + (int)(tile * 7));
@@ -661,6 +681,51 @@ namespace TSim.Runtime.World
 
         // Makas modellerinin kendi raylari var; o araliklarda ana hatti cizmiyoruz.
         private readonly Dictionary<int, List<Vector2>> _gaps = new Dictionary<int, List<Vector2>>();
+
+        // Eski (paslı) hatlar istasyona girerken ana/dal hattin ustune biner ve titrer.
+        // Eski hattin, baska bir hatta 1.8 m'den yakin oldugu kismini cizmiyoruz; boylece
+        // eski hat ana hatta katiliyormus gibi gorunur. Ana ve dal hatlara hic dokunulmaz.
+        private void ResolveOverlaps()
+        {
+            const float touch = 1.8f;   // ray genisligi kadar: eski hat ana hattin kenarina kadar gelsin
+            var edges = _map.Edges;
+            for (int e = 0; e < edges.Length; e++)
+            {
+                if (edges[e].Kind != "eski") continue;
+                var line = _edgeLines[e];
+                for (int end = 0; end < 2; end++)
+                {
+                    int node = end == 0 ? edges[e].A : edges[e].B;
+                    float overlap = 0f;
+                    for (int o = 0; o < edges.Length; o++)
+                    {
+                        if (o == e || edges[o].Kind == "eski") continue;
+                        if (edges[o].A != node && edges[o].B != node) continue;
+                        float s = 0f;
+                        while (s < line.Length * 0.5f)
+                        {
+                            line.Sample(end == 0 ? s : line.Length - s, out float x, out float z, out _, out _);
+                            if (DistanceToLine(_edgeLines[o], x, z) > touch) break;
+                            s += 1f;
+                        }
+                        overlap = Mathf.Max(overlap, s);
+                    }
+                    if (overlap > 0f)
+                        AddGap(e, end == 0 ? 0f : line.Length - overlap, end == 0 ? overlap : line.Length);
+                }
+            }
+        }
+
+        private static float DistanceToLine(Polyline2D line, float px, float pz)
+        {
+            float best = float.MaxValue;
+            for (float s = 0f; s <= line.Length; s += 3f)
+            {
+                line.Sample(s, out float x, out float z, out _, out _);
+                best = Mathf.Min(best, (x - px) * (x - px) + (z - pz) * (z - pz));
+            }
+            return Mathf.Sqrt(best);
+        }
 
         private void AddGap(int edge, float from, float to)
         {
@@ -1020,18 +1085,11 @@ namespace TSim.Runtime.World
 
         // ------------------------------------------------------------ agaclar
         // Ormanlar: dusuk frekansli gurultu "orman maskesi" olur; maske yuksekse agaclar sik,
-        // dusukse ova (tek tuk agac). Agaclar Unity'nin arazi agaci sistemiyle cizilir (binlercesi hizli).
+        // dusukse ova (tek tuk agac). Binlerce agac, 800 m'lik karelerde tek mesh'te birlestirilir (hizli).
         private void BuildTrees()
         {
             if (_terrain == null || agacCam == null || agacYaprakli == null) return;
-            // Arazi agaci sistemi, mesh'i modelin kok nesnesinde ister. Degilse agaclari tek tek koyariz.
-            bool terrainTrees = agacCam.GetComponent<MeshRenderer>() != null && agacYaprakli.GetComponent<MeshRenderer>() != null;
-            var td = _terrain.terrainData;
-            td.treePrototypes = new[]
-            {
-                new TreePrototype { prefab = agacCam },
-                new TreePrototype { prefab = agacYaprakli },
-            };
+            _terrain.terrainData.treePrototypes = new TreePrototype[0];
 
             var rng = new System.Random(seed);
             var trees = new List<TreeInstance>(treeCount);
@@ -1062,23 +1120,7 @@ namespace TSim.Runtime.World
                     lightmapColor = Color.white,
                 });
             }
-            if (terrainTrees)
-            {
-                td.SetTreeInstances(trees.ToArray(), true);   // true: agaclari arazi yuksekligine oturt
-                _terrain.Flush();
-            }
-            else
-            {
-                td.treePrototypes = new TreePrototype[0];
-                for (int i = 0; i < trees.Count && i < 3000; i++)
-                {
-                    var t = trees[i];
-                    float x = MinX + t.position.x * (MaxX - MinX), z = MinZ + t.position.z * (MaxZ - MinZ);
-                    float y = _terrain.SampleHeight(new Vector3(x, 0f, z)) + _terrain.transform.position.y;
-                    Place(t.prototypeIndex == 0 ? agacCam : agacYaprakli, new Vector3(x, y - 0.1f, z),
-                          Quaternion.Euler(0f, t.rotation * Mathf.Rad2Deg, 0f), t.widthScale / _fixScale);
-                }
-            }
+            CombineTrees(trees);
 
             // Daglarda birkac kaya
             for (int i = 0; i < 120 && kaya != null; i++)
@@ -1089,6 +1131,56 @@ namespace TSim.Runtime.World
                 if (h < 15f || Lookup(_railDist, x, z) < 30f) continue;
                 float y = _terrain.SampleHeight(new Vector3(x, 0f, z)) + _terrain.transform.position.y;
                 Place(kaya, new Vector3(x, y - 0.3f, z), Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), 1f + (float)rng.NextDouble() * 1.5f);
+            }
+        }
+
+        // Her 800 m'lik karedeki agaclari malzeme basina tek bir mesh'e birlestir.
+        // 9000 ayri nesne yerine birkac yuz mesh cizilir; arazi agaci sisteminin isik sorunlari da olmaz.
+        private void CombineTrees(List<TreeInstance> trees)
+        {
+            var protos = new[] { agacCam, agacYaprakli };
+            var parts = new List<(Mesh mesh, int sub, Material mat, Matrix4x4 local)>[protos.Length];
+            for (int p = 0; p < protos.Length; p++)
+            {
+                parts[p] = new List<(Mesh, int, Material, Matrix4x4)>();
+                Matrix4x4 rootInv = protos[p].transform.worldToLocalMatrix;
+                foreach (var mf in protos[p].GetComponentsInChildren<MeshFilter>())
+                {
+                    var mr = mf.GetComponent<MeshRenderer>();
+                    if (mr == null || mf.sharedMesh == null) continue;
+                    Matrix4x4 local = rootInv * mf.transform.localToWorldMatrix;
+                    var mats = mr.sharedMaterials;
+                    for (int sub = 0; sub < mf.sharedMesh.subMeshCount; sub++)
+                        parts[p].Add((mf.sharedMesh, sub, mats[Mathf.Min(sub, mats.Length - 1)], local));
+                }
+            }
+
+            const float cell = 800f;
+            var groups = new Dictionary<(int, int, Material), List<CombineInstance>>();
+            foreach (var t in trees)
+            {
+                float x = MinX + t.position.x * (MaxX - MinX), z = MinZ + t.position.z * (MaxZ - MinZ);
+                float y = _terrain.SampleHeight(new Vector3(x, 0f, z)) + _terrain.transform.position.y - 0.1f;
+                var m = Matrix4x4.TRS(new Vector3(x, y, z),
+                                      Quaternion.Euler(0f, t.rotation * Mathf.Rad2Deg, 0f) * _fixRot,
+                                      Vector3.one * t.widthScale);
+                int cx = Mathf.FloorToInt(x / cell), cz = Mathf.FloorToInt(z / cell);
+                foreach (var part in parts[t.prototypeIndex])
+                {
+                    var key = (cx, cz, part.mat);
+                    if (!groups.TryGetValue(key, out var list)) groups[key] = list = new List<CombineInstance>();
+                    list.Add(new CombineInstance { mesh = part.mesh, subMeshIndex = part.sub, transform = m * part.local });
+                }
+            }
+
+            foreach (var g in groups)
+            {
+                var mesh = Own(new Mesh { indexFormat = IndexFormat.UInt32, name = "Agaclar" });
+                mesh.CombineMeshes(g.Value.ToArray(), true, true);
+                var go = Own(new GameObject("Agaclar"));
+                go.transform.SetParent(_root, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                go.AddComponent<MeshRenderer>().sharedMaterial = g.Key.Item3;
             }
         }
 

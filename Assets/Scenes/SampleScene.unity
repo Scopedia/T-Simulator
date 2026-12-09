@@ -171,9 +171,24 @@ MonoBehaviour:
   binaOfis: {fileID: 919132149155446097, guid: f2c4f897cd3e78e4c8fde7e40d7ac871, type: 3}
   binaDukkan: {fileID: 919132149155446097, guid: 8c29575f67fe0a245ba826ae90004573, type: 3}
   ev: {fileID: 919132149155446097, guid: 2f27ecbd2406cb9419601ff63994066b, type: 3}
+  zeminDokulari:
+  - {fileID: 2800000, guid: 60c03b33b95490544854ab04145f2bdd, type: 3}
+  - {fileID: 2800000, guid: 5ac255ed5934dd0419932974484d1aac, type: 3}
+  - {fileID: 2800000, guid: 9e058ca4560a05046a5114ce6fea3f94, type: 3}
+  - {fileID: 2800000, guid: 8552eebfa9447f04fba92fcf091968b7, type: 3}
+  - {fileID: 2800000, guid: f42783a4241066343a4ed5066979f17c, type: 3}
+  - {fileID: 2800000, guid: f0f1cc1834d42204a985cc654b1aed19, type: 3}
+  zeminNormalleri:
+  - {fileID: 2800000, guid: c602b49d7977c1d4c931afc262ed9e99, type: 3}
+  - {fileID: 2800000, guid: b66b17546f0194f408c0f607c34e6602, type: 3}
+  - {fileID: 2800000, guid: 2b44586ab3f4cb44c9c0169f317edaab, type: 3}
+  - {fileID: 2800000, guid: cbc7ae1b525efad46bfabb75a0717499, type: 3}
+  - {fileID: 2800000, guid: c503b69de2c1fb4489f62ae7f1dbb474, type: 3}
+  - {fileID: 2800000, guid: 382941e266edabb479a6bf6462306860, type: 3}
   previewInEditor: 1
   treeCount: 700
   seed: 7
+  hideOverlaps: 1
 --- !u!4 &118394721
 Transform:
   m_ObjectHideFlags: 0
@@ -201,6 +216,7 @@ GameObject:
   - component: {fileID: 330585545}
   - component: {fileID: 330585544}
   - component: {fileID: 330585547}
+  - component: {fileID: 330585548}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -326,6 +342,22 @@ MonoBehaviour:
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
   m_Version: 2
+--- !u!114 &330585548
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 330585543}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 50d835ed4f6ca3e45ae8e29d0f44936e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TSim.Runtime::TSim.Runtime.Train.FollowCamera
+  target: {fileID: 2047082356}
+  distance: 28
+  height: 9
+  smooth: 6
 --- !u!1 &410087039
 GameObject:
   m_ObjectHideFlags: 0
@@ -337,6 +369,7 @@ GameObject:
   - component: {fileID: 410087041}
   - component: {fileID: 410087040}
   - component: {fileID: 410087042}
+  - component: {fileID: 410087043}
   m_Layer: 0
   m_Name: Directional Light
   m_TagString: Untagged
@@ -453,6 +486,21 @@ MonoBehaviour:
   m_ShadowLayerMask: 1
   m_RenderingLayers: 1
   m_ShadowRenderingLayers: 1
+--- !u!114 &410087043
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 410087039}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ef352879081c91445a02adc9247e8021, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TSim.Runtime::TSim.Runtime.World.DayNightCycle
+  hour: 9
+  dayLengthMinutes: 20
+  sunYaw: 30
 --- !u!1 &832575517
 GameObject:
   m_ObjectHideFlags: 0
@@ -502,6 +550,57 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &2047082354
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2047082356}
+  - component: {fileID: 2047082355}
+  m_Layer: 0
+  m_Name: Tren
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &2047082355
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2047082354}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a22709df8ac1d249b01560760d84835, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TSim.Runtime::TSim.Runtime.Train.TrainController
+  world: {fileID: 118394720}
+  locomotiveModel: {fileID: 919132149155446097, guid: 96d562b12b8b40e459c72f5d9938b528, type: 3}
+  startLine: 0
+  acceleration: 0.6
+  braking: 1.5
+  drag: 0.08
+  flipModel: 1
+--- !u!4 &2047082356
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2047082354}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -137, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -510,3 +609,4 @@ SceneRoots:
   - {fileID: 410087041}
   - {fileID: 832575519}
   - {fileID: 118394721}
+  - {fileID: 2047082356}

@@ -9,6 +9,7 @@ namespace TSim.Editor
     public static class WorldSetupMenu
     {
         private const string Models = "Assets/_Project/Art/Models/";
+        private const string Textures = "Assets/_Project/Art/Textures/Terrain/";
         private const string MapPath = "Assets/_Project/Data/Map/harita.json";
 
         [MenuItem("T-Sim/Haritayi Sahneye Kur")]
@@ -54,9 +55,32 @@ namespace TSim.Editor
             Set(so, "binaOfis", "Bina_Ofis");
             Set(so, "binaDukkan", "Bina_Dukkan");
             Set(so, "ev", "Ev");
+            string[] zemin = { "Cimen", "Tarla", "Kaya", "Kum", "Kar", "Cakil" };
+            var dokular = so.FindProperty("zeminDokulari");
+            var normaller = so.FindProperty("zeminNormalleri");
+            dokular.arraySize = normaller.arraySize = zemin.Length;
+            for (int i = 0; i < zemin.Length; i++)
+            {
+                string path = Textures + "Zemin_" + zemin[i];
+                if (AssetImporter.GetAtPath(path + "_N.png") is TextureImporter ti && ti.textureType != TextureImporterType.NormalMap)
+                {
+                    ti.textureType = TextureImporterType.NormalMap;
+                    ti.SaveAndReimport();
+                }
+                dokular.GetArrayElementAtIndex(i).objectReferenceValue = AssetDatabase.LoadAssetAtPath<Texture2D>(path + ".png");
+                normaller.GetArrayElementAtIndex(i).objectReferenceValue = AssetDatabase.LoadAssetAtPath<Texture2D>(path + "_N.png");
+            }
             so.ApplyModifiedProperties();
 
             builder.Rebuild();
+
+            // Gece-gunduz: sahnedeki yonlu isiga (gunes) ekle.
+            foreach (var light in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+                if (light.type == LightType.Directional && light.GetComponent<DayNightCycle>() == null && light.name != "Ay")
+                {
+                    Undo.AddComponent<DayNightCycle>(light.gameObject);
+                    break;
+                }
 
             // Kamera: Merkez istasyonuna bakan genis bir aci; uzak mesafe icin clip ve sis.
             var cam = Camera.main;
