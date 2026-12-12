@@ -1,7 +1,7 @@
 {
     "name": "TSim.Runtime",
     "rootNamespace": "TSim.Runtime",
-    "references": ["TSim.Collections", "TSim.Simulation", "Unity.InputSystem"],
+    "references": ["TSim.Collections", "TSim.Simulation", "Unity.InputSystem", "UnityEngine.UI"],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

@@ -1,0 +1,132 @@
+using NUnit.Framework;
+using TSim.Simulation;
+
+namespace TSim.Tests
+{
+    public class RouteFollowerTests
+    {
+        // Arti seklinde kavsak. Tren hat 0'da guneyden kuzeye (+z) gidiyor:
+        //
+        //                 (2) kuzey
+        //                  |  hat 1
+        //  (3) bati --hat 2-- (1) --hat 3-- (4) dogu
+        //                  |  hat 0
+        //                 (0) guney
+        //
+        // Kuzeye bakan biri icin bati (-x) sol, dogu (+x) sag.
+        private static RailNetwork Cross(bool westUsable = true)
+        {
+            var net = new RailNetwork(5, 4);
+            net.SetEdge(0, 0, 1, new Polyline2D(new float[] { 0f, 0f, 0f, 1000f }), 20f, true);
+            net.SetEdge(1, 1, 2, new Polyline2D(new float[] { 0f, 1000f, 0f, 2000f }), 20f, true);
+            net.SetEdge(2, 1, 3, new Polyline2D(new float[] { 0f, 1000f, -1000f, 1000f }), 20f, westUsable);
+            net.SetEdge(3, 1, 4, new Polyline2D(new float[] { 0f, 1000f, 1000f, 1000f }), 20f, true);
+            return net;
+        }
+
+        private static RouteFollower StartSouth(RailNetwork net) =>
+            new RouteFollower(net, 0, 900f, true, 30f, 2f, 3f, 0.1f);
+
+        private static void DriveForward(RouteFollower f, float seconds)
+        {
+            for (float t = 0f; t < seconds; t += 0.05f) f.Drive(true, false, 0.05f);
+        }
+
+        [Test]
+        public void NoChoice_GoesStraight()
+        {
+            var f = StartSouth(Cross());
+            DriveForward(f, 20f);
+            Assert.AreEqual(1, f.Edge);
+        }
+
+        [Test]
+        public void LeftChoice_TakesLeftLine()
+        {
+            var f = StartSouth(Cross());
+            f.ToggleChoice(-1);
+            DriveForward(f, 20f);
+            Assert.AreEqual(2, f.Edge);
+            Assert.AreEqual(0, f.Choice);           // makas gecilince secim sifirlanir
+        }
+
+        [Test]
+        public void RightChoice_TakesRightLine()
+        {
+            var f = StartSouth(Cross());
+            f.ToggleChoice(1);
+            DriveForward(f, 20f);
+            Assert.AreEqual(3, f.Edge);
+        }
+
+        [Test]
+        public void UnusableLine_IsNeverChosen()
+        {
+            var f = StartSouth(Cross(westUsable: false));
+            f.ToggleChoice(-1);
+            DriveForward(f, 20f);
+            Assert.AreNotEqual(2, f.Edge);
+        }
+
+        [Test]
+        public void Turn_HasNoJumps()
+        {
+            var f = StartSouth(Cross());
+            f.ToggleChoice(1);
+            f.GetBodyPose(out float px, out float pz, out _, out _);
+            for (int i = 0; i < 400; i++)
+            {
+                f.Drive(true, false, 0.05f);
+                f.GetBodyPose(out float x, out float z, out _, out _);
+                float step = (float)System.Math.Sqrt((x - px) * (x - px) + (z - pz) * (z - pz));
+                Assert.Less(step, 20f * 0.05f + 0.5f);   // en fazla hiz * dt (+ kucuk pay)
+                px = x; pz = z;
+            }
+        }
+
+        [Test]
+        public void DeadEnd_Stops()
+        {
+            var net = new RailNetwork(2, 1);
+            net.SetEdge(0, 0, 1, new Polyline2D(new float[] { 0f, 0f, 0f, 200f }), 20f, true);
+            var f = new RouteFollower(net, 0, 100f, true, 30f, 2f, 3f, 0.1f);
+            DriveForward(f, 30f);
+            Assert.AreEqual(0f, f.Speed);
+        }
+
+        [Test]
+        public void BackwardKey_BrakesThenReverses()
+        {
+            var f = StartSouth(Cross());
+            DriveForward(f, 2f);
+            Assert.Greater(f.Speed, 0f);
+            for (int i = 0; i < 200; i++) f.Drive(false, true, 0.05f);   // once fren, sonra geri
+            Assert.IsFalse(f.NoseFirst);
+            Assert.Greater(f.Speed, 0f);
+        }
+
+        [Test]
+        public void LocomotiveLimit_CapsLineSpeed()
+        {
+            var f = new RouteFollower(Cross(), 0, 0f, true, 10f, 2f, 3f, 0.1f);   // lokomotif 10 m/s
+            DriveForward(f, 15f);
+            Assert.LessOrEqual(f.Speed, 10f + 0.001f);
+        }
+
+        [Test]
+        public void Drive_AllocatesNothing()
+        {
+            var f = StartSouth(Cross());
+            f.ToggleChoice(1);
+            DriveForward(f, 1f);                                     // isinma (ilk cagrilar)
+            long before = System.GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 400; i++)                            // viraj dahil
+            {
+                f.Drive(true, false, 0.05f);
+                f.GetBodyPose(out _, out _, out _, out _);
+            }
+            long after = System.GC.GetAllocatedBytesForCurrentThread();
+            Assert.AreEqual(0, after - before, "Drive bellek ayirdi (sifir GC kurali)");
+        }
+    }
+}

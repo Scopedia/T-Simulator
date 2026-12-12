@@ -23,16 +23,25 @@ namespace TSim.Simulation
             _x = new float[n];
             _z = new float[n];
             _cum = new float[n];
+            SetPoints(xz);
+        }
+
+        /// <summary>
+        /// Ayni sayida noktayla cizgiyi yeniden kurar; yeni dizi ayirmaz (sifir GC).
+        /// Kavsak virajlari her seferinde ayni nesneyi yeniden kullanir. O(n).
+        /// </summary>
+        public void SetPoints(float[] xz)
+        {
+            int n = _x.Length;
+            if (xz.Length != n * 2) throw new System.ArgumentException("Nokta sayisi degisemez.");
             for (int i = 0; i < n; i++)
             {
                 _x[i] = xz[2 * i];
                 _z[i] = xz[2 * i + 1];
-                if (i > 0)
-                {
-                    float dx = _x[i] - _x[i - 1];
-                    float dz = _z[i] - _z[i - 1];
-                    _cum[i] = _cum[i - 1] + (float)System.Math.Sqrt(dx * dx + dz * dz);
-                }
+                if (i == 0) { _cum[0] = 0f; continue; }
+                float dx = _x[i] - _x[i - 1];
+                float dz = _z[i] - _z[i - 1];
+                _cum[i] = _cum[i - 1] + (float)System.Math.Sqrt(dx * dx + dz * dz);
             }
         }
 

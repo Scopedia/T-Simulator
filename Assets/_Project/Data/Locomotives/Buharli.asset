@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fb01b4ef6fd8df74b96e55dd837742aa, type: 3}
+  m_Name: Buharli
+  m_EditorClassIdentifier: TSim.Runtime::TSim.Runtime.Train.LocomotiveDefinition
+  displayName: Buharli
+  maxSpeedKmh: 80
+  acceleration: 0.4
+  braking: 1.2
+  drag: 0.1
+  price: 0
+  prefab: {fileID: 6291664032012238993, guid: e0c2f80b32e8e5b499da91e90d285757, type: 3}
+  flipModel: 0

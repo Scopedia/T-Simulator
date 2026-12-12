@@ -1,0 +1,100 @@
+using TSim.Runtime.Train;
+using TSim.Runtime.World;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace TSim.Runtime.UI
+{
+    /// <summary>
+    /// Ekran gostergesi (ETS2 gibi sag altta hiz). Kural "Zero-GC": her karede string uretmez.
+    /// Butun yazilar Awake'te bir kez hazirlanir (onbellek); Update'te sadece deger degisince
+    /// hazir string atanir.
+    /// </summary>
+    public sealed class HudView : MonoBehaviour
+    {
+        [SerializeField] private TrainController train;
+        [SerializeField] private DayNightCycle clock;
+
+        private const int MaxKmh = 300;
+        private string[] _speedTexts;      // "0 km/s" ... "300 km/s"
+        private string[] _clockTexts;      // "00:00" ... "23:59"
+        private string[] _nextTexts;       // "Siradaki: Merkez" ...
+        private static readonly string[] SwitchTexts = { "Makas: SOL  (A / D)", "Makas: DUZ  (A / D)", "Makas: SAG  (A / D)" };
+        private static readonly string[] GearTexts = { "GERI", "ILERI" };
+
+        private Text _speed, _gear, _next, _switch, _time;
+        private int _lastKmh = -1, _lastMinute = -1, _lastNode = -1, _lastChoice = 2, _lastGear = -1;
+
+        private void Awake()
+        {
+            _speedTexts = new string[MaxKmh + 1];
+            for (int i = 0; i <= MaxKmh; i++) _speedTexts[i] = i + " km/s";
+            _clockTexts = new string[24 * 60];
+            for (int i = 0; i < _clockTexts.Length; i++) _clockTexts[i] = (i / 60).ToString("00") + ":" + (i % 60).ToString("00");
+
+            var canvasGo = new GameObject("HUD");
+            canvasGo.transform.SetParent(transform, false);
+            var canvas = canvasGo.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+
+            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _speed = Label(canvasGo.transform, font, new Vector2(1f, 0f), new Vector2(-40f, 70f), 54, TextAnchor.LowerRight);
+            _gear = Label(canvasGo.transform, font, new Vector2(1f, 0f), new Vector2(-40f, 40f), 24, TextAnchor.LowerRight);
+            _next = Label(canvasGo.transform, font, new Vector2(0f, 1f), new Vector2(30f, -30f), 26, TextAnchor.UpperLeft);
+            _switch = Label(canvasGo.transform, font, new Vector2(0f, 1f), new Vector2(30f, -64f), 24, TextAnchor.UpperLeft);
+            _time = Label(canvasGo.transform, font, new Vector2(1f, 1f), new Vector2(-30f, -30f), 30, TextAnchor.UpperRight);
+        }
+
+        private void Start()
+        {
+            // Istasyon adlari dunya kurulduktan sonra belli olur; bir kez hazirlanir.
+            if (train == null) return;
+            _nextTexts = new string[train.NodeCount];
+            for (int i = 0; i < _nextTexts.Length; i++) _nextTexts[i] = "Siradaki: " + train.NodeName(i);
+        }
+
+        private void Update()
+        {
+            var f = train != null ? train.Follower : null;
+            if (f != null)
+            {
+                int kmh = Mathf.Clamp(Mathf.RoundToInt(f.SpeedKmh), 0, MaxKmh);
+                if (kmh != _lastKmh) { _lastKmh = kmh; _speed.text = _speedTexts[kmh]; }
+
+                int gear = f.NoseFirst ? 1 : 0;
+                if (gear != _lastGear) { _lastGear = gear; _gear.text = GearTexts[gear]; }
+
+                int node = f.NodeAhead;
+                if (node != _lastNode && _nextTexts != null && node < _nextTexts.Length) { _lastNode = node; _next.text = _nextTexts[node]; }
+
+                if (f.Choice != _lastChoice) { _lastChoice = f.Choice; _switch.text = SwitchTexts[f.Choice + 1]; }
+            }
+
+            if (clock != null)
+            {
+                int minute = Mathf.Clamp((int)(clock.Hour * 60f), 0, _clockTexts.Length - 1);
+                if (minute != _lastMinute) { _lastMinute = minute; _time.text = _clockTexts[minute]; }
+            }
+        }
+
+        private static Text Label(Transform parent, Font font, Vector2 anchor, Vector2 pos, int size, TextAnchor align)
+        {
+            var go = new GameObject("Yazi");
+            go.transform.SetParent(parent, false);
+            var rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = rt.pivot = anchor;
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = new Vector2(600f, size + 12f);
+            var text = go.AddComponent<Text>();
+            text.font = font;
+            text.fontSize = size;
+            text.alignment = align;
+            text.color = Color.white;
+            go.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.7f);
+            return text;
+        }
+    }
+}
