@@ -51,5 +51,49 @@ namespace TSim.Tests
             Assert.AreEqual(1000f, t.Distance, 0.0001f);
             Assert.IsTrue(t.AtEnd);
         }
+    
+        [Test]
+        public void Backward_DistanceDecreases()
+        {
+            var t = NewTrain();
+            t.EnterLine(new Polyline2D(new float[] { 0f, 0f, 0f, 1000f }), false, 20f);   // B ucundan gir
+            t.Tick(1f, 0f, 1f);
+            Assert.AreEqual(999f, t.Distance, 0.0001f);
+            t.GetPose(out _, out _, out _, out float dirZ);
+            Assert.Less(dirZ, 0f);                       // yon ters: -z
+        }
+
+        [Test]
+        public void Overshoot_CarriesIntoNextLine()
+        {
+            var t = NewTrain();
+            for (int i = 0; i < 1000 && !t.AtEnd; i++) t.Tick(1f, 0f, 0.5f);
+            float speed = t.Speed;
+            Assert.Greater(speed, 0f);                   // ucta hiz sifirlanmaz
+            t.EnterLine(new Polyline2D(new float[] { 0f, 1000f, 500f, 1000f }), true, 20f);
+            Assert.Less(t.Distance, speed);              // yeni hatta, gecilen kadar ilerden baslar
+            Assert.IsFalse(t.AtEnd);
+        }
+
+        [Test]
+        public void Stop_HaltsAtDeadEnd()
+        {
+            var t = NewTrain();
+            for (int i = 0; i < 1000 && !t.AtEnd; i++) t.Tick(1f, 0f, 0.5f);
+            t.Stop();
+            Assert.AreEqual(0f, t.Speed);
+        }
+    
+        [Test]
+        public void Reverse_OnlyWhenStopped()
+        {
+            var t = NewTrain();
+            t.Tick(1f, 0f, 1f);                          // hareket halinde
+            Assert.IsFalse(t.Reverse());
+            Assert.IsTrue(t.Forward);
+            for (int i = 0; i < 10; i++) t.Tick(0f, 1f, 1f);   // durdu
+            Assert.IsTrue(t.Reverse());
+            Assert.IsFalse(t.Forward);
+        }
     }
 }

@@ -893,8 +893,23 @@ namespace TSim.Runtime.World
             public bool FromStart;
         }
 
+        // Peron ve binalar raydan bu kadar uzakta: tren (3 m genislik) peron sacagina degmesin.
+        private const float PeronOffset = 5f;
+
+        private readonly Dictionary<int, Site> _stationSites = new Dictionary<int, Site>();
+
+        // Bir istasyonun peronunun hangi hatta ve hattin basindan kac metrede oldugu (tren baslangici icin).
+        public bool StationSite(int node, out int edge, out float distance)
+        {
+            bool ok = _stationSites.TryGetValue(node, out var site);
+            edge = ok ? site.Edge : -1;
+            distance = ok ? site.S : 0f;
+            return ok;
+        }
+
         private void BuildStations()
         {
+            _stationSites.Clear();
             foreach (var n in _map.Nodes)
             {
                 float depth = n.Type == "sehir" ? 26f : n.Type == "liman" ? 40f : n.Type == "doner" ? 44f : 18f;
@@ -905,6 +920,7 @@ namespace TSim.Runtime.World
                     continue;
                 }
                 if (!FindSite(n.Id, depth, out Site site)) continue;
+                _stationSites[n.Id] = site;
 
                 var right = new Vector3(site.DirZ, 0f, -site.DirX) * site.Side;
                 var yaw = Yaw(site.DirX, site.DirZ);
@@ -916,24 +932,24 @@ namespace TSim.Runtime.World
                 switch (n.Type)
                 {
                     case "sehir":
-                        Place(peron, p + right * 3.2f, sideYaw);
-                        Place(garBuyuk, p + right * 13.5f + ground, turned);
+                        Place(peron, p + right * PeronOffset, sideYaw);
+                        Place(garBuyuk, p + right * 18f + ground, turned);
                         Siding(site, 4.6f, 190f);
                         break;
                     case "istasyon":
                     case "depo":
-                        Place(peron, p + right * 3.2f, sideYaw);
-                        Place(istasyonKucuk, p + right * 10f + ground, turned);
+                        Place(peron, p + right * PeronOffset, sideYaw);
+                        Place(istasyonKucuk, p + right * 14f + ground, turned);
                         Siding(site, 4.6f, 170f);
                         break;
                     case "liman":
-                        Place(peron, p + right * 3.2f, sideYaw);
-                        Place(istasyonKucuk, p + right * 10f + ground, turned);
-                        Place(limanVinci, p + right * 30f + ground, Quaternion.identity);
+                        Place(peron, p + right * PeronOffset, sideYaw);
+                        Place(istasyonKucuk, p + right * 14f + ground, turned);
+                        Place(limanVinci, p + right * 34f + ground, Quaternion.identity);
                         Siding(site, 4.6f, 190f);
                         break;
                     case "maden":
-                        Place(madenKulesi, p + right * 18f + ground, sideYaw);
+                        Place(madenKulesi, p + right * 22f + ground, sideYaw);
                         Siding(site, 4.6f, 170f);
                         break;
                     case "doner":
