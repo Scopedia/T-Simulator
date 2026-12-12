@@ -1,0 +1,133 @@
+using System.IO;
+using TSim.Runtime.Train;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace TSim.Editor
+{
+    /// <summary>
+    /// "T-Sim > Proje Duzenini Kur": sunumdaki (sayfa 10) klasor yapisini kurar.
+    /// Sahneyi _Project/Scenes/World'e tasir, lokomotif ve vagon prefab'larini (vagonlar
+    /// Wagon_Base'in Prefab Variant'lari) ve lokomotif tanimlarini (ScriptableObject) olusturur.
+    /// Tekrar calistirmak zararsiz: var olanlari bozmaz.
+    /// </summary>
+    public static class ProjectSetupMenu
+    {
+        private const string Root = "Assets/_Project/";
+        private const string Models = Root + "Art/Models/";
+
+        [MenuItem("T-Sim/Proje Duzenini Kur")]
+        public static void Setup()
+        {
+            Folder(Root + "Audio");
+            Folder(Root + "Scenes");
+            Folder(Root + "Prefabs");
+            Folder(Root + "Prefabs/Locomotives");
+            Folder(Root + "Prefabs/Wagons");
+            Folder(Root + "Data/Locomotives");
+
+            MoveScene();
+
+            // Lokomotifler: her model icin bir prefab ve bir tanim (SO).
+            var dizel = Locomotive("Lok_Dizel", "Dizel", 120f, 0.6f, 1.5f, 0.08f, 0);
+            Locomotive("Lok_Buharli", "Buharli", 80f, 0.4f, 1.2f, 0.10f, 0);
+            Locomotive("Lok_Elektrikli", "Elektrikli", 160f, 0.9f, 1.8f, 0.06f, 250000);
+
+            // Vagonlar: ortak Wagon_Base ve ondan turetilen varyantlar (elle kopya yok).
+            var basePrefab = WagonBase();
+            foreach (var name in new[] { "Vagon_Komur", "Vagon_Konteyner", "Vagon_Tanker", "Vagon_Yolcu" })
+                WagonVariant(basePrefab, name);
+
+            // Sahnedeki trene dizel lokomotifi ver.
+            var train = Object.FindAnyObjectByType<TrainController>();
+            if (train != null && dizel != null)
+            {
+                var so = new SerializedObject(train);
+                so.FindProperty("locomotive").objectReferenceValue = dizel;
+                so.ApplyModifiedProperties();
+                EditorSceneManager.MarkSceneDirty(train.gameObject.scene);
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log("T-Sim: proje duzeni kuruldu.");
+        }
+
+        private static void Folder(string path)
+        {
+            if (AssetDatabase.IsValidFolder(path)) return;
+            string parent = Path.GetDirectoryName(path).Replace('\\', '/');
+            AssetDatabase.CreateFolder(parent, Path.GetFileName(path));
+        }
+
+        // Assets/Scenes/SampleScene -> Assets/_Project/Scenes/World (GUID ayni kalir).
+        private static void MoveScene()
+        {
+            const string from = "Assets/Scenes/SampleScene.unity";
+            const string to = Root + "Scenes/World.unity";
+            if (!File.Exists(from)) return;
+            EditorSceneManager.SaveOpenScenes();
+            string err = AssetDatabase.MoveAsset(from, to);
+            if (!string.IsNullOrEmpty(err)) { Debug.LogError("Sahne tasinamadi: " + err); return; }
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(to, true) };
+            if (AssetDatabase.FindAssets("", new[] { "Assets/Scenes" }).Length == 0)
+                AssetDatabase.DeleteAsset("Assets/Scenes");
+        }
+
+        private static LocomotiveDefinition Locomotive(string model, string display, float kmh,
+                                                       float accel, float brake, float drag, int price)
+        {
+            string prefabPath = Root + "Prefabs/Locomotives/" + model + ".prefab";
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+            if (prefab == null)
+            {
+                var fbx = AssetDatabase.LoadAssetAtPath<GameObject>(Models + model + ".fbx");
+                if (fbx == null) return null;
+                var inst = (GameObject)PrefabUtility.InstantiatePrefab(fbx);
+                prefab = PrefabUtility.SaveAsPrefabAsset(inst, prefabPath);
+                Object.DestroyImmediate(inst);
+            }
+
+            string defPath = Root + "Data/Locomotives/" + display + ".asset";
+            var def = AssetDatabase.LoadAssetAtPath<LocomotiveDefinition>(defPath);
+            if (def != null) return def;
+            def = ScriptableObject.CreateInstance<LocomotiveDefinition>();
+            AssetDatabase.CreateAsset(def, defPath);
+            var so = new SerializedObject(def);
+            so.FindProperty("displayName").stringValue = display;
+            so.FindProperty("maxSpeedKmh").floatValue = kmh;
+            so.FindProperty("acceleration").floatValue = accel;
+            so.FindProperty("braking").floatValue = brake;
+            so.FindProperty("drag").floatValue = drag;
+            so.FindProperty("price").intValue = price;
+            so.FindProperty("prefab").objectReferenceValue = prefab;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return def;
+        }
+
+        private static GameObject WagonBase()
+        {
+            string path = Root + "Prefabs/Wagons/Wagon_Base.prefab";
+            var existing = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (existing != null) return existing;
+            var go = new GameObject("Wagon_Base");      // ortak kok: vagon bileseni ileride buraya eklenir
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, path);
+            Object.DestroyImmediate(go);
+            return prefab;
+        }
+
+        private static void WagonVariant(GameObject basePrefab, string model)
+        {
+            string path = Root + "Prefabs/Wagons/" + model + ".prefab";
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(path) != null) return;
+            var fbx = AssetDatabase.LoadAssetAtPath<GameObject>(Models + model + ".fbx");
+            if (fbx == null) return;
+            var root = (GameObject)PrefabUtility.InstantiatePrefab(basePrefab);   // kok = Wagon_Base ornegi
+            root.name = model;
+            var body = (GameObject)PrefabUtility.InstantiatePrefab(fbx, root.transform);
+            body.name = "Govde";
+            PrefabUtility.SaveAsPrefabAsset(root, path);                         // varyant olarak kaydedilir
+            Object.DestroyImmediate(root);
+        }
+    }
+}

@@ -18,7 +18,7 @@ Pick a job ──► Build the train ──► Drive ──► Deliver ──►
 
 ## 3. MVP
 
-**Controls:** W/S throttle-brake · Mouse camera · E couple/uncouple wagons · M map · Tab job board · R rewind · Esc menu
+**Controls:** W forward · S brake / reverse · A/D choose the next switch (left/right) · Mouse camera · E couple/uncouple wagons · M map · Tab job board · R rewind · T speed up time · Esc menu
 
 **Core mechanics:**
 
@@ -27,6 +27,7 @@ Pick a job ──► Build the train ──► Drive ──► Deliver ──►
 - Cargo and passenger jobs; on-time delivery earns money.
 - Buying new locomotives and wagons, and repairing old lines.
 - GPS shows the fastest route.
+- Day-night cycle: the headlight turns on at night.
 - 
 ## 4. Win / Lose
 
@@ -41,4 +42,4 @@ Pick a job ──► Build the train ──► Drive ──► Deliver ──►
 
 ## 6. Out of Box (Out of Scope)
 
-Multiplayer, in-cab camera, other trains on the map, walking passengers, day-night cycle and weather, story mode, mobile version.
+Multiplayer, in-cab camera, other trains on the map, walking passengers, weather, story mode, mobile version.

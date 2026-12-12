@@ -80,12 +80,5 @@ namespace TSim.Runtime.World
             RenderSettings.ambientGroundColor = sky * 0.4f;
             RenderSettings.fogColor = Color.Lerp(nightFog, dayFog, day);
         }
-
-        // Gecici: sol ustte saat. HUD gelince oraya tasinacak.
-        private void OnGUI()
-        {
-            int h = (int)hour, m = (int)((hour - h) * 60f);
-            GUI.Label(new Rect(12, 10, 260, 24), $"Saat {h:00}:{m:00}   (T: zamani hizlandir)");
-        }
     }
 }

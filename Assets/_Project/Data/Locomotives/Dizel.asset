@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fb01b4ef6fd8df74b96e55dd837742aa, type: 3}
+  m_Name: Dizel
+  m_EditorClassIdentifier: TSim.Runtime::TSim.Runtime.Train.LocomotiveDefinition
+  displayName: Dizel
+  maxSpeedKmh: 120
+  acceleration: 0.6
+  braking: 1.5
+  drag: 0.08
+  price: 0
+  prefab: {fileID: 18365761179793944, guid: 743dbc62430b3f64ba4c1c5a926de4bb, type: 3}
+  flipModel: 1

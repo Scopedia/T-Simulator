@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fb01b4ef6fd8df74b96e55dd837742aa, type: 3}
+  m_Name: Elektrikli
+  m_EditorClassIdentifier: TSim.Runtime::TSim.Runtime.Train.LocomotiveDefinition
+  displayName: Elektrikli
+  maxSpeedKmh: 160
+  acceleration: 0.9
+  braking: 1.8
+  drag: 0.06
+  price: 250000
+  prefab: {fileID: 6347122601825141340, guid: b56a646ef0212094691d44cc6edef801, type: 3}
+  flipModel: 0
