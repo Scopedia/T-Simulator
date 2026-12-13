@@ -60,6 +60,25 @@ namespace TSim.Tests
         }
 
         [Test]
+        public void GpsPreferredEdge_IsFollowedWithoutChoice()
+        {
+            var f = StartSouth(Cross());
+            f.PreferredEdge = 3;                    // GPS: saga
+            DriveForward(f, 20f);
+            Assert.AreEqual(3, f.Edge);
+        }
+
+        [Test]
+        public void PlayerChoice_OverridesGps()
+        {
+            var f = StartSouth(Cross());
+            f.PreferredEdge = 3;                    // GPS saga diyor
+            f.ToggleChoice(-1);                     // oyuncu sola
+            DriveForward(f, 20f);
+            Assert.AreEqual(2, f.Edge);
+        }
+
+        [Test]
         public void UnusableLine_IsNeverChosen()
         {
             var f = StartSouth(Cross(westUsable: false));

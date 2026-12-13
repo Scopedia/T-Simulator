@@ -39,6 +39,12 @@ namespace TSim.Simulation
         public float Speed => _mover.Speed;
         public float SpeedKmh => _mover.SpeedKmh;
 
+        /// <summary>GPS'in onerdigi, siradaki dugumde girilecek hat (-1: yok). A/D secimi bunu ezer.</summary>
+        public int PreferredEdge { get; set; } = -1;
+
+        /// <summary>Su anki cizginin (hat ya da viraj) sonuna kalan mesafe (m).</summary>
+        public float RemainingOnPath => _mover.Forward ? _path.Length - _mover.Distance : _mover.Distance;
+
         /// <param name="distanceFromA">Baslangic hattinda A ucundan uzaklik (m).</param>
         /// <param name="towardB">true: tren B ucuna dogru bakar.</param>
         public RouteFollower(RailNetwork net, int edge, float distanceFromA, bool towardB,
@@ -190,6 +196,11 @@ namespace TSim.Simulation
                 StartDirection(link.Edge, link.FromStart, 20f, out float dx, out float dz);
                 float angle = Degrees(hx, hz, dx, dz);
                 if (MathF.Abs(angle) > MaxTurnAngle) continue;
+                if (_choice == 0 && link.Edge == PreferredEdge)       // GPS: oyuncu secmediyse rotadaki hat
+                {
+                    best = link.Edge; fromStart = link.FromStart; bestAngle = angle;
+                    break;
+                }
                 StartDirection(link.Edge, link.FromStart, 200f, out float fx, out float fz);
                 float far = Degrees(hx, hz, fx, fz);
                 float score = _choice == 0 ? MathF.Abs(angle) + 0.1f * MathF.Abs(far)
