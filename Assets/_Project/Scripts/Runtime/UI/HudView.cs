@@ -19,11 +19,17 @@ namespace TSim.Runtime.UI
         private string[] _speedTexts;      // "0 km/s" ... "300 km/s"
         private string[] _clockTexts;      // "00:00" ... "23:59"
         private string[] _nextTexts;       // "Siradaki: Merkez" ...
+        private string[] _destTexts;       // "Hedef: Liman  (G)" ...
+        private string[] _kmTexts;         // "0.0 km" ... "99.9 km"
+        private const string NoDestText = "Hedef yok  (G ile sec)";
+        private const string NoRouteText = "Rota yok: geri donmen gerek";
+        private const string FarText = "100+ km";
         private static readonly string[] SwitchTexts = { "Makas: SOL  (A / D)", "Makas: DUZ  (A / D)", "Makas: SAG  (A / D)" };
         private static readonly string[] GearTexts = { "GERI", "ILERI" };
 
-        private Text _speed, _gear, _next, _switch, _time;
+        private Text _speed, _gear, _next, _switch, _time, _dest, _km;
         private int _lastKmh = -1, _lastMinute = -1, _lastNode = -1, _lastChoice = 2, _lastGear = -1;
+        private int _lastDest = -2, _lastTenths = -2;
 
         private void Awake()
         {
@@ -46,6 +52,11 @@ namespace TSim.Runtime.UI
             _next = Label(canvasGo.transform, font, new Vector2(0f, 1f), new Vector2(30f, -30f), 26, TextAnchor.UpperLeft);
             _switch = Label(canvasGo.transform, font, new Vector2(0f, 1f), new Vector2(30f, -64f), 24, TextAnchor.UpperLeft);
             _time = Label(canvasGo.transform, font, new Vector2(1f, 1f), new Vector2(-30f, -30f), 30, TextAnchor.UpperRight);
+            _dest = Label(canvasGo.transform, font, new Vector2(0f, 1f), new Vector2(30f, -110f), 26, TextAnchor.UpperLeft);
+            _km = Label(canvasGo.transform, font, new Vector2(0f, 1f), new Vector2(30f, -144f), 24, TextAnchor.UpperLeft);
+
+            _kmTexts = new string[1000];
+            for (int i = 0; i < _kmTexts.Length; i++) _kmTexts[i] = (i / 10) + "." + (i % 10) + " km";
         }
 
         private void Start()
@@ -53,7 +64,12 @@ namespace TSim.Runtime.UI
             // Istasyon adlari dunya kurulduktan sonra belli olur; bir kez hazirlanir.
             if (train == null) return;
             _nextTexts = new string[train.NodeCount];
-            for (int i = 0; i < _nextTexts.Length; i++) _nextTexts[i] = "Siradaki: " + train.NodeName(i);
+            _destTexts = new string[train.NodeCount];
+            for (int i = 0; i < _nextTexts.Length; i++)
+            {
+                _nextTexts[i] = "Siradaki: " + train.NodeName(i);
+                _destTexts[i] = "Hedef: " + train.NodeName(i) + "  (G)";
+            }
         }
 
         private void Update()
@@ -71,6 +87,20 @@ namespace TSim.Runtime.UI
                 if (node != _lastNode && _nextTexts != null && node < _nextTexts.Length) { _lastNode = node; _next.text = _nextTexts[node]; }
 
                 if (f.Choice != _lastChoice) { _lastChoice = f.Choice; _switch.text = SwitchTexts[f.Choice + 1]; }
+
+                // GPS: hedef ve kalan mesafe (0.1 km adimla; sadece degisince yazilir)
+                int dest = train.Destination;
+                if (dest != _lastDest && _destTexts != null)
+                {
+                    _lastDest = dest;
+                    _dest.text = dest < 0 ? NoDestText : _destTexts[dest];
+                }
+                int tenths = dest < 0 ? -1 : !train.HasRoute ? -3 : Mathf.Min(1000, Mathf.RoundToInt(train.RemainingToDestination / 100f));
+                if (tenths != _lastTenths)
+                {
+                    _lastTenths = tenths;
+                    _km.text = tenths == -1 ? "" : tenths == -3 ? NoRouteText : tenths >= 1000 ? FarText : _kmTexts[tenths];
+                }
             }
 
             if (clock != null)

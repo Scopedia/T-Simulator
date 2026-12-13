@@ -19,10 +19,23 @@ namespace TSim.Runtime.Train
         private RouteFollower _follower;
         private Light _headlight;
 
+        // GPS
+        private RoutePlanner _planner;
+        private int[] _route;                 // hedefe giden hatlar, onumuzdeki dugumden itibaren
+        private int _routeCount = -1;         // -1: rota yok
+        private float _routeLength;           // onumuzdeki dugumden hedefe (m)
+        private int[] _destinations;          // secilebilir hedefler (makaslar haric)
+        private int _destIndex = -1;          // -1: hedef yok
+        private int _plannedFrom = -1, _plannedEdge = -1;
+
         public RouteFollower Follower => _follower;
         public LocomotiveDefinition Locomotive => locomotive;
         public string NodeName(int node) => world.Map.Nodes[node].Name;
         public int NodeCount => world.Map.Nodes.Length;
+        public int Destination => _destIndex < 0 ? -1 : _destinations[_destIndex];
+        public bool HasRoute => Destination >= 0 && _routeCount >= 0;
+        /// <summary>Hedefe kalan mesafe (m): bu hattin kalani + onumuzdeki dugumden hedefe.</summary>
+        public float RemainingToDestination => _follower.RemainingOnPath + _routeLength;
 
         // Start, butun OnEnable'lardan sonra calisir; dunya o sirada kurulmus olur.
         private void Start()
@@ -36,11 +49,20 @@ namespace TSim.Runtime.Train
 
             var map = world.Map;
             var net = new RailNetwork(map.Nodes.Length, map.Edges.Length);
+            var usable = new bool[map.Edges.Length];
             for (int e = 0; e < map.Edges.Length; e++)
             {
                 var edge = map.Edges[e];
-                net.SetEdge(e, edge.A, edge.B, world.Line(e), edge.Speed / 3.6f, edge.Kind != "eski");
+                usable[e] = edge.Kind != "eski";
+                net.SetEdge(e, edge.A, edge.B, world.Line(e), edge.Speed / 3.6f, usable[e]);
             }
+            _planner = new RoutePlanner(net.Graph, usable);
+            _route = new int[map.Nodes.Length];
+
+            int stations = 0;
+            for (int i = 0; i < map.Nodes.Length; i++) if (map.Nodes[i].Type != "makas") stations++;
+            _destinations = new int[stations];
+            for (int i = 0, k = 0; i < map.Nodes.Length; i++) if (map.Nodes[i].Type != "makas") _destinations[k++] = i;
 
             // Baslangic: istasyonun peronu; tren istasyondan disari bakar.
             if (!world.StationSite(startStation, out int startEdge, out float s)) { startEdge = 0; s = 0f; }
@@ -60,10 +82,40 @@ namespace TSim.Runtime.Train
             {
                 if (kb.aKey.wasPressedThisFrame) _follower.ToggleChoice(-1);
                 if (kb.dKey.wasPressedThisFrame) _follower.ToggleChoice(1);
+                if (kb.gKey.wasPressedThisFrame) NextDestination();
             }
             _follower.Drive(kb != null && kb.wKey.isPressed, kb != null && kb.sKey.isPressed, Time.deltaTime);
+            UpdateRoute();
             ApplyPose(false);
             _headlight.enabled = DayNightCycle.Daylight < 0.5f;   // gece far yanar
+        }
+
+        // G: siradaki hedef istasyon (sonuncudan sonra hedefsiz).
+        private void NextDestination()
+        {
+            _destIndex++;
+            if (_destIndex >= _destinations.Length) _destIndex = -1;
+            _plannedFrom = -1;                                // yeniden hesapla
+        }
+
+        // Tren yeni bir hatta ya da yeni bir dugume yoneldiyse rotayi yeniden hesapla (Dijkstra).
+        // Hesap, onumuzdeki dugumden hedefe; uzerinde gidilen hat haric (geri donmesin).
+        private void UpdateRoute()
+        {
+            int from = _follower.NodeAhead;
+            int edge = _follower.Edge;
+            if (from == _plannedFrom && edge == _plannedEdge) return;
+            _plannedFrom = from;
+            _plannedEdge = edge;
+
+            if (Destination < 0 || !_planner.ShortestPath(from, Destination, _route, out _routeCount, out _routeLength, edge))
+            {
+                _routeCount = -1;
+                _routeLength = 0f;
+                _follower.PreferredEdge = -1;
+                return;
+            }
+            _follower.PreferredEdge = _routeCount > 0 ? _route[0] : -1;
         }
 
         private void ApplyPose(bool snap)
