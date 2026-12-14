@@ -37,6 +37,13 @@ namespace TSim.Runtime.Train
         /// <summary>Hedefe kalan mesafe (m): bu hattin kalani + onumuzdeki dugumden hedefe.</summary>
         public float RemainingToDestination => _follower.RemainingOnPath + _routeLength;
 
+        // Harita icin rota: her yeniden hesapta RouteVersion artar; harita sadece o zaman yeniden cizer.
+        public int RouteVersion { get; private set; }
+        public int RouteCount => _routeCount;
+        public int RouteEdge(int i) => _route[i];
+        public int CurrentEdge => _follower.Edge;
+        public WorldBuilder World => world;
+
         // Start, butun OnEnable'lardan sonra calisir; dunya o sirada kurulmus olur.
         private void Start()
         {
@@ -107,6 +114,7 @@ namespace TSim.Runtime.Train
             if (from == _plannedFrom && edge == _plannedEdge) return;
             _plannedFrom = from;
             _plannedEdge = edge;
+            RouteVersion++;
 
             if (Destination < 0 || !_planner.ShortestPath(from, Destination, _route, out _routeCount, out _routeLength, edge))
             {

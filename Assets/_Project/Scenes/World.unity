@@ -186,7 +186,7 @@ MonoBehaviour:
   - {fileID: 2800000, guid: c503b69de2c1fb4489f62ae7f1dbb474, type: 3}
   - {fileID: 2800000, guid: 382941e266edabb479a6bf6462306860, type: 3}
   previewInEditor: 1
-  treeCount: 700
+  forestTrees: 40000
   seed: 7
   hideOverlaps: 1
 --- !u!4 &118394721
@@ -560,6 +560,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2023946036}
   - component: {fileID: 2023946035}
+  - component: {fileID: 2023946037}
   m_Layer: 0
   m_Name: Gosterge
   m_TagString: Untagged
@@ -596,6 +597,20 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2023946037
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2023946034}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 359c7cab857034c40a51944417289619, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TSim.Runtime::TSim.Runtime.UI.MapView
+  train: {fileID: 2047082355}
+  miniRange: 3000
 --- !u!1 &2047082354
 GameObject:
   m_ObjectHideFlags: 0

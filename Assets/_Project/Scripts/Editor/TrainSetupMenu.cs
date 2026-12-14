@@ -47,6 +47,13 @@ namespace TSim.Editor
             hso.FindProperty("clock").objectReferenceValue = Object.FindAnyObjectByType<DayNightCycle>();
             hso.ApplyModifiedProperties();
 
+            // Mini harita ve buyuk harita (M): ayni nesnede, trene bagli.
+            var mapView = hud.GetComponent<MapView>();
+            if (mapView == null) mapView = Undo.AddComponent<MapView>(hud.gameObject);
+            var mso = new SerializedObject(mapView);
+            mso.FindProperty("train").objectReferenceValue = train;
+            mso.ApplyModifiedProperties();
+
             var cam = Camera.main;
             if (cam != null)
             {
@@ -59,7 +66,7 @@ namespace TSim.Editor
 
             EditorSceneManager.MarkSceneDirty(train.gameObject.scene);
             Selection.activeGameObject = train.gameObject;
-            Debug.Log("T-Sim: Tren hazir. Play'e bas; W ileri, S fren/geri, A/D makas, sag tik + fare kamera.");
+            Debug.Log("T-Sim: Tren hazir. Play'e bas; W ileri, S fren/geri, A/D makas, G hedef, M harita, sag tik + fare kamera.");
         }
     }
 }
