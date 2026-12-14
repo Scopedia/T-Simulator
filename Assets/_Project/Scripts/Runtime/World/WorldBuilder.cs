@@ -46,7 +46,7 @@ namespace TSim.Runtime.World
 
         [Header("Ayarlar")]
         [SerializeField] private bool previewInEditor = true;
-        [SerializeField, Min(0)] private int treeCount = 9000;
+        [SerializeField, Min(0)] private int forestTrees = 70000;   // agaclar tek mesh'te birlesir, sayi rahat
         [SerializeField] private int seed = 7;
         [SerializeField] private bool hideOverlaps = true;   // ust uste binen onemsiz hatlari gizle
 
@@ -76,6 +76,11 @@ namespace TSim.Runtime.World
         public Polyline2D Line(int edge) => _edgeLines[edge];
         public float ModelScale => _fixScale;
 
+        // Harita (mini harita / M) icin: dunyanin sinirlari, arazi yuksekligi ve su seviyesi.
+        public static Rect Bounds => Rect.MinMaxRect(MinX, MinZ, MaxX, MaxZ);
+        public static float WaterLevel => WaterY;
+        public float HeightAt(float x, float z) => _hWorld != null ? Lookup(_hWorld, x, z) : 0f;
+
         private void OnEnable()
         {
             if (Application.isPlaying || previewInEditor) Build();
@@ -104,10 +109,11 @@ namespace TSim.Runtime.World
 
             Calibrate();
             PrepareRailMaterials();
-            if (makasSag != null) _sagSide = MeasureDivergeSide(makasSag);
+            if (makasSag != null) { _sagSide = MeasureDivergeSide(makasSag); _makasBackward = MeasureBackward(makasSag); }
             _gaps.Clear();
             BuildLines();
             BuildDistanceFields();
+            PlanTowns();
             BuildTerrain();
             BuildWater();
             BuildJunctions();
@@ -470,7 +476,7 @@ namespace TSim.Runtime.World
             _hWorld = new float[Res, Res];
             float[] coastX = CoastPerRow();
             float[] peaks = _map.Peaks;
-            float sigma = 110f, twoSig2 = 2f * sigma * sigma;
+            float sigma = 230f, twoSig2 = 2f * sigma * sigma;   // dag kutlesinin genisligi
 
             for (int j = 0; j < Res; j++)
             {
@@ -485,14 +491,22 @@ namespace TSim.Runtime.World
                                 + Mathf.PerlinNoise(x * 0.004f + 5f, z * 0.004f + 3f) * 4f;
                     hills *= TownFlatten(x, z);   // sehir ve koylerin alti duz
 
-                    // 2) Daglar: her zirve bir tepe (gauss)
-                    float mtn = 0f;
+                    // 2) Daglar: zirveler genis bir "dag kutlesi" maskesi verir; sekli sirt (ridged) gurultusu
+                    //    belirler. Boylece yuvarlak kubbeler yerine sivri sirtlar, aralarinda vadiler olur.
+                    float mass = 0f;
                     for (int p = 0; p + 2 < peaks.Length; p += 3)
                     {
                         float dx = x - peaks[p], dz = z - peaks[p + 1];
                         float d2 = dx * dx + dz * dz;
                         if (d2 > 9f * sigma * sigma) continue;
-                        mtn += peaks[p + 2] * 8f * Mathf.Exp(-d2 / twoSig2);
+                        mass = Mathf.Max(mass, peaks[p + 2] * 8f * Mathf.Exp(-d2 / twoSig2));
+                    }
+                    float mtn = 0f;
+                    if (mass > 0.5f)
+                    {
+                        float ridge = Ridged(x, z);                                   // 0..1, sirtlarda 1
+                        float detail = Mathf.PerlinNoise(x * 0.02f + 3f, z * 0.02f + 9f) - 0.5f;
+                        mtn = mass * (0.35f + 0.8f * ridge) + detail * 3f * Mathf.Clamp01(mass / 20f);
                     }
 
                     // 3) Rayin cevresi duz olsun (daglar ve tepeler ray koridorunda bastirilir)
@@ -501,7 +515,9 @@ namespace TSim.Runtime.World
 
                     // 4) Nehir vadisi (raydan bagimsiz: ray vadinin ustunden viyadukle gecer)
                     float rv = _riverDist[j, i];
-                    if (rv < 70f) h = Mathf.Min(h, GroundY - 9f * Smooth01(1f - rv / 70f));
+                    // Genis vadi: nehre yaklastikca dag/tepe yumusakca alcalir (dik duvar olmaz), sonra yatak.
+                    if (rv < 260f) h = Mathf.Lerp(h, Mathf.Min(h, GroundY + 1f), Smooth01(1f - rv / 260f));
+                    if (rv < 45f) h = Mathf.Min(h, GroundY - 8f * Smooth01(1f - rv / 45f));
 
                     // 5) Gol
                     foreach (var lake in _map.Lakes)
@@ -548,13 +564,13 @@ namespace TSim.Runtime.World
                     float slope = Mathf.Abs(_hWorld[j, i + 1] - h) / _cellX + Mathf.Abs(_hWorld[j + 1, i] - h) / _cellZ;
                     float rd = _railDist[j, i];
 
-                    float snow = Smooth01((h - 70f) / 15f);
-                    float rock = Mathf.Max(Smooth01((h - 16f) / 14f), Smooth01((slope - 0.35f) / 0.3f)) * (1f - snow);
+                    float snow = Smooth01((h - 95f) / 20f) * (1f - Smooth01((slope - 0.7f) / 0.3f));   // dik kayada kar tutmaz
+                    float rock = Mathf.Max(Smooth01((h - 30f) / 25f) * 0.8f, Smooth01((slope - 0.3f) / 0.3f)) * (1f - snow);
                     float sand = Smooth01((GroundY - 0.4f - h) / 1.5f) * (1f - rock - snow);
                     float gravel = 0f;   // arazi dokusu 20 m'lik karelerden olustugu icin ince ray yatagini cizemiyor; ray modeli kendi yatagini tasiyor
                     gravel *= 1f - snow;
                     float rest = Mathf.Max(0f, 1f - rock - snow - sand - gravel);
-                    float dry = Smooth01((Mathf.PerlinNoise(x * 0.0018f + 11f, z * 0.0018f + 7f) - 0.45f) / 0.2f);
+                    float dry = Smooth01((Mathf.PerlinNoise(x * 0.0018f + 11f, z * 0.0018f + 7f) - 0.58f) / 0.18f) * 0.75f;   // kuru tarlalar seyrek
                     alpha[j, i, 0] = rest * (1f - dry);
                     alpha[j, i, 1] = rest * dry;
                     alpha[j, i, 2] = rock;
@@ -570,12 +586,29 @@ namespace TSim.Runtime.World
             tGo.transform.SetParent(_root, false);
             tGo.transform.position = new Vector3(MinX, TerrainBase, MinZ);
             _terrain = tGo.GetComponent<Terrain>();
-            _terrain.heightmapPixelError = 4f;
+            _terrain.heightmapPixelError = 2f;
             var sh = Shader.Find("Universal Render Pipeline/Terrain/Lit");
             if (sh != null) _terrain.materialTemplate = Own(new Material(sh));
         }
 
         // Kiyi cizgisi kuzeyden guneye siralidir; her arazi satiri (z) icin kiyinin x'ini bul.
+        // Sirt gurultusu: |gurultu| tersine cevrilir, sivri sirtlar ve keskin vadiler verir. 0..1
+        private static float Ridged(float x, float z)
+        {
+            float sum = 0f, amp = 1f, freq = 0.0022f, norm = 0f, weight = 1f;
+            for (int o = 0; o < 5; o++)
+            {
+                float n = 1f - Mathf.Abs(Mathf.PerlinNoise(x * freq + 17.3f * o, z * freq + 41.7f * o) * 2f - 1f);
+                n *= n * weight;
+                weight = Mathf.Clamp01(n * 1.5f);
+                sum += n * amp;
+                norm += amp;
+                amp *= 0.5f;
+                freq *= 2.1f;
+            }
+            return sum / norm;
+        }
+
         private float[] CoastPerRow()
         {
             float[] c = _map.Coast;
@@ -988,6 +1021,7 @@ namespace TSim.Runtime.World
                                 if (rd < clear) clear = rd;
                             }
                         float score = clear - d * 0.02f;   // ayni bosluktaysa dugume yakin olani sec
+                        if (TownSide(nodeId, x, z, rx, rz)) score += 15f;   // gar binasi sehre baksin
                         if (score > best.Score)
                         {
                             best = new Site
@@ -1005,6 +1039,7 @@ namespace TSim.Runtime.World
         // Makas modeli (1:7, R = 190 m): 26,9 m sonunda ayrilan kol 1,91 m yanda ve 8,1 derece acida.
         private const float MakasLen = 26.87f, MakasLateral = 1.91f, MakasSlope = 0.1429f, SidingRamp = 40f;
         private float _sagSide;   // Makas_Sag modelinin hangi yana ayrildigi (+1 sag, -1 sol)
+        private bool _makasBackward;   // model pivotundan geriye mi uzaniyor? (FBX yonu)
 
         // Istasyonda ana hattin karsi tarafina paralel yan hat: iki ucunda gercek makas modeli.
         private void Siding(Site site, float offset, float length)
@@ -1039,6 +1074,8 @@ namespace TSim.Runtime.World
             line.Sample(s, out float x, out float z, out float dx, out float dz);
             if (!forward) { dx = -dx; dz = -dz; }
             float side = forward ? latSign : -latSign;        // ters bakinca sag-sol yer degistirir
+            // Model geriye dogru uzaniyorsa 180 derece cevir; o zaman sag-sol da yer degistirir.
+            if (_makasBackward) { dx = -dx; dz = -dz; side = -side; }
             Place(side == _sagSide ? makasSag : makasSol, new Vector3(x, 0f, z), Yaw(dx, dz));
         }
 
@@ -1055,6 +1092,18 @@ namespace TSim.Runtime.World
                 if (Mathf.Abs(p.z) > 22f && p.y > -0.2f) { sum += p.x; n++; }
             }
             return n > 0 && sum < 0f ? -1f : 1f;
+        }
+
+        // Makas modeli pivotundan ileri mi geri mi uzaniyor? Koselerin "ileri" eksenindeki ortalamasina bak.
+        private bool MeasureBackward(GameObject model)
+        {
+            var mf = model.GetComponentInChildren<MeshFilter>();
+            Matrix4x4 m = Matrix4x4.TRS(Vector3.zero, _fixRot, Vector3.one * _fixScale)
+                        * model.transform.worldToLocalMatrix * mf.transform.localToWorldMatrix;
+            float sum = 0f;
+            var verts = mf.sharedMesh.vertices;
+            foreach (var v in verts) sum += m.MultiplyPoint3x4(v).z;
+            return verts.Length > 0 && sum / verts.Length < 0f;
         }
 
         private void NodeDirection(int nodeId, out float dx, out float dz)
@@ -1108,23 +1157,27 @@ namespace TSim.Runtime.World
             _terrain.terrainData.treePrototypes = new TreePrototype[0];
 
             var rng = new System.Random(seed);
-            var trees = new List<TreeInstance>(treeCount);
-            for (int attempt = 0; attempt < treeCount * 12 && trees.Count < treeCount; attempt++)
+            var trees = new List<TreeInstance>(forestTrees);
+            for (int attempt = 0; attempt < forestTrees * 8 && trees.Count < forestTrees; attempt++)
             {
                 float x = Mathf.Lerp(MinX + 200f, MaxX - 200f, (float)rng.NextDouble());
                 float z = Mathf.Lerp(MinZ + 200f, MaxZ - 200f, (float)rng.NextDouble());
 
-                float forest = Mathf.PerlinNoise(x * 0.0016f + 300f, z * 0.0016f + 120f);
-                float chance = forest > 0.55f ? 0.9f : 0.04f;            // orman ici sik, ova seyrek
+                // Orman maskesi: buyuk kumeler + kenarlarda girinti cikinti. Daglarin yamaclari da ormanlik.
+                float forest = Mathf.PerlinNoise(x * 0.0011f + 300f, z * 0.0011f + 120f) * 0.75f
+                             + Mathf.PerlinNoise(x * 0.006f + 50f, z * 0.006f + 80f) * 0.25f;
+                float hh = Lookup(_hWorld, x, z);
+                if (hh > 12f && hh < 85f) forest += 0.18f;
+                float chance = forest > 0.5f ? 1f : forest > 0.45f ? 0.3f : 0.012f;      // orman, orman kenari, ova
                 if (rng.NextDouble() > chance) continue;
 
                 if (Lookup(_railDist, x, z) < 30f || Lookup(_riverDist, x, z) < 70f) continue;
                 float h = Lookup(_hWorld, x, z);
-                if (h < GroundY - 0.2f || h > 60f) continue;
+                if (h < GroundY - 0.2f || h > 88f) continue;          // kar cizgisinin ustunde agac yok
                 if (InTown(x, z, 1.15f)) continue;
 
-                int proto = h > 8f || rng.NextDouble() < 0.4 ? 0 : 1;    // yamaclarda cam
-                float scale = _fixScale * (0.8f + (float)rng.NextDouble() * 0.7f);
+                int proto = h > 20f || rng.NextDouble() < 0.35 ? 0 : 1;   // yamaclarda cam, ovada yaprakli
+                float scale = _fixScale * (1.0f + (float)rng.NextDouble() * 0.9f);
                 trees.Add(new TreeInstance
                 {
                     position = new Vector3((x - MinX) / (MaxX - MinX), 0f, (z - MinZ) / (MaxZ - MinZ)),
@@ -1201,81 +1254,521 @@ namespace TSim.Runtime.World
         }
 
         // ------------------------------------------------------------ sehirler ve koyler
-        private static float TownRadius(string type) =>
-            type == "sehir" ? 520f : type == "liman" ? 300f : type == "makas" ? 0f : 200f;
+        // Gercek kasabalar gibi: istasyon kasabanin KENARINDA, kasaba rayin bir yaninda (bos ve kuru olan yanda).
+        // Sehirlerde sokak izgarasi ve gercek yollar; merkezde yuksek ofisler, disa dogru apartman,
+        // dukkan ve bahceli evler; sinir duz bir daire degil, gurultuyle dalgali. Koyler bir ana yol boyunca dizilir.
+        private struct Town
+        {
+            public float X, Z, R;        // merkez ve yaricap
+            public float AxX, AxZ;       // sokak izgarasinin yonu (istasyon ekseni)
+            public float NodeX, NodeZ;   // istasyonun yeri
+            public bool City;
+            public int Node;
+        }
+
+        private readonly List<Town> _towns = new List<Town>();
+        private float[] _coastRows;
+
+        private void PlanTowns()
+        {
+            _towns.Clear();
+            _coastRows = CoastPerRow();
+            foreach (var n in _map.Nodes)
+            {
+                bool city = n.Type == "sehir" || n.Type == "liman";
+                bool village = n.Type == "istasyon" || n.Type == "maden" || n.Type == "depo";
+                if (!city && !village) continue;
+                float r = n.Type == "sehir" ? 470f : n.Type == "liman" ? 300f : 150f;
+                NodeDirection(n.Id, out float ax, out float az);
+
+                // Aday merkezler: rayin iki yaninda ve capraz yonlerde; en bos ve kuru olani sec.
+                float bestScore = -1f, bx = n.X, bz = n.Z;
+                for (int k = 0; k < 6; k++)
+                {
+                    float ang = (k < 2 ? 90f : k < 4 ? 60f : 120f) * (k % 2 == 0 ? 1f : -1f) * Mathf.Deg2Rad;
+                    float dx = ax * Mathf.Cos(ang) - az * Mathf.Sin(ang), dz = ax * Mathf.Sin(ang) + az * Mathf.Cos(ang);
+                    float dist = r * 0.62f + (city ? 70f : 45f);
+                    float cx = n.X + dx * dist, cz = n.Z + dz * dist;
+                    float score = TownClearance(cx, cz, r);
+                    if (score > bestScore) { bestScore = score; bx = cx; bz = cz; }
+                }
+                _towns.Add(new Town { X = bx, Z = bz, R = r, AxX = ax, AxZ = az, NodeX = n.X, NodeZ = n.Z, City = city, Node = n.Id });
+            }
+        }
+
+        // Kasaba alaninin ne kadari bos (ray yok, su yok, harita icinde)? 0..1
+        private float TownClearance(float cx, float cz, float r)
+        {
+            int ok = 0, all = 0;
+            for (int i = -4; i <= 4; i++)
+                for (int j = -4; j <= 4; j++)
+                {
+                    float x = cx + i * r / 4f, z = cz + j * r / 4f;
+                    if ((x - cx) * (x - cx) + (z - cz) * (z - cz) > r * r) continue;
+                    all++;
+                    if (x < MinX + 100f || x > MaxX - 100f || z < MinZ + 100f || z > MaxZ - 100f) continue;
+                    if (Lookup(_railDist, x, z) < 35f || IsWet(x, z) || MountainMass(x, z) > 6f) continue;
+                    ok++;
+                }
+            return all == 0 ? 0f : ok / (float)all;
+        }
+
+        // Zirvelerin o noktadaki etkisi (dag kutlesi yuksekligi, m). Kasabalar daga kurulmasin.
+        private float MountainMass(float x, float z)
+        {
+            float[] peaks = _map.Peaks;
+            float twoSig2 = 2f * 230f * 230f, mass = 0f;
+            for (int p = 0; p + 2 < peaks.Length; p += 3)
+            {
+                float dx = x - peaks[p], dz = z - peaks[p + 1];
+                mass = Mathf.Max(mass, peaks[p + 2] * 8f * Mathf.Exp(-(dx * dx + dz * dz) / twoSig2));
+            }
+            return mass;
+        }
+
+        private bool IsWet(float x, float z)
+        {
+            if (Lookup(_riverDist, x, z) < 75f) return true;
+            foreach (var lake in _map.Lakes)
+            {
+                float ex = (x - lake.X) / lake.RadiusX, ez = (z - lake.Z) / lake.RadiusZ;
+                if (ex * ex + ez * ez < 1.6f) return true;
+            }
+            int row = Mathf.Clamp(Mathf.RoundToInt((z - MinZ) / _cellZ), 0, Res - 1);
+            return x > _coastRows[row] - 120f;
+        }
+
+        // Kasabanin dalgali siniri: yone gore %80-%105 arasi.
+        private static float EdgeRadius(Town t, float x, float z)
+        {
+            float a = Mathf.Atan2(z - t.Z, x - t.X);
+            float wob = Mathf.PerlinNoise(Mathf.Cos(a) * 1.3f + t.Node * 7.1f, Mathf.Sin(a) * 1.3f + t.Node * 3.3f);
+            return t.R * (0.8f + 0.25f * wob);
+        }
+
+        private bool TownSide(int node, float x, float z, float rx, float rz)
+        {
+            foreach (var t in _towns)
+                if (t.Node == node) return (t.X - x) * rx + (t.Z - z) * rz > 0f;
+            return false;
+        }
 
         private bool InTown(float x, float z, float scale)
         {
-            foreach (var n in _map.Nodes)
+            foreach (var t in _towns)
             {
-                float r = TownRadius(n.Type) * scale;
-                if (r <= 0f) continue;
-                if ((n.X - x) * (n.X - x) + (n.Z - z) * (n.Z - z) < r * r) return true;
+                float r = t.R * scale;
+                if ((t.X - x) * (t.X - x) + (t.Z - z) * (t.Z - z) < r * r) return true;
             }
             return false;
         }
 
-        // 1 = dogal arazi, 0 = tamamen duz (sehrin ortasi)
+        // 1 = dogal arazi, 0 = tamamen duz (kasabanin ici)
         private float TownFlatten(float x, float z)
         {
             float f = 1f;
-            foreach (var n in _map.Nodes)
+            foreach (var t in _towns)
             {
-                float r = TownRadius(n.Type);
-                if (r <= 0f) continue;
-                float d = Mathf.Sqrt((n.X - x) * (n.X - x) + (n.Z - z) * (n.Z - z));
-                f = Mathf.Min(f, Smooth01((d - r) / 250f));
+                float d = Mathf.Sqrt((t.X - x) * (t.X - x) + (t.Z - z) * (t.Z - z));
+                f = Mathf.Min(f, Smooth01((d - t.R) / 250f));
             }
             return f;
         }
 
-        // Sehirde istasyon eksenine hizali sokak izgarasi; merkeze yakin ofis, ortada apartman,
-        // kenarda dukkan ve ev. Koylerde birkac ev. Raylara, nehre ve suya bina konmaz.
+        private float GroundAt(float x, float z) =>
+            _terrain != null ? _terrain.SampleHeight(new Vector3(x, 0f, z)) + _terrain.transform.position.y : GroundY;
+
+        private bool Buildable(float x, float z, float railClear) =>
+            Lookup(_railDist, x, z) > railClear && !IsWet(x, z) && Lookup(_hWorld, x, z) > GroundY - 0.3f;
+
         private void BuildTowns()
         {
             var rng = new System.Random(seed + 99);
-            foreach (var n in _map.Nodes)
+            var roads = new List<Vector3>();      // yol seritleri: her ikili (bas, son)
+            var widths = new List<float>();
+            foreach (var t in _towns)
             {
-                float radius = TownRadius(n.Type);
-                if (radius <= 0f || n.Type == "doner") continue;
-                NodeDirection(n.Id, out float dx, out float dz);
-                bool city = n.Type == "sehir";
-                float block = city ? 46f : 34f;
-                int steps = Mathf.CeilToInt(radius / block);
-                var right = new Vector2(dz, -dx);
-                var fwd = new Vector2(dx, dz);
-
-                for (int i = -steps; i <= steps; i++)
-                    for (int j = -steps; j <= steps; j++)
-                    {
-                        Vector2 off = right * (i * block) + fwd * (j * block);
-                        float dist = off.magnitude;
-                        if (dist > radius || dist < 60f) continue;
-                        // koylerde seyrek
-                        if (!city && rng.NextDouble() > 0.35) continue;
-                        if (city && rng.NextDouble() > 0.85) continue;      // arada bos arsa / park
-
-                        float x = n.X + off.x + ((float)rng.NextDouble() - 0.5f) * 6f;
-                        float z = n.Z + off.y + ((float)rng.NextDouble() - 0.5f) * 6f;
-                        if (Lookup(_railDist, x, z) < 28f || Lookup(_riverDist, x, z) < 70f) continue;
-                        float h = Lookup(_hWorld, x, z);
-                        if (h < GroundY - 0.2f) continue;
-
-                        GameObject prefab;
-                        float t = dist / radius;
-                        if (city)
-                            prefab = t < 0.35f ? (rng.NextDouble() < 0.6 ? binaOfis : binaApartman)
-                                   : t < 0.7f ? (rng.NextDouble() < 0.7 ? binaApartman : binaDukkan)
-                                   : (rng.NextDouble() < 0.5 ? binaDukkan : ev);
-                        else
-                            prefab = rng.NextDouble() < 0.85 ? ev : binaDukkan;
-                        if (prefab == null) continue;
-
-                        float y = _terrain != null ? _terrain.SampleHeight(new Vector3(x, 0f, z)) + _terrain.transform.position.y : GroundY;
-                        float turn = Mathf.Atan2(dx, dz) * Mathf.Rad2Deg + 90f * rng.Next(0, 4);
-                        Place(prefab, new Vector3(x, y, z), Quaternion.Euler(0f, turn, 0f), 0.9f + (float)rng.NextDouble() * 0.25f);
-                    }
+                if (t.City) BuildCity(t, rng, roads, widths);
+                else BuildVillage(t, rng, roads, widths);
             }
+            BuildHighways(roads, widths);
+            BuildPort(rng);
+            BuildRoadMesh(roads, widths);
+        }
+
+        private void BuildCity(Town t, System.Random rng, List<Vector3> roads, List<float> widths)
+        {
+            const float block = 72f, street = 12f;
+            var fwd = new Vector2(t.AxX, t.AxZ);
+            var right = new Vector2(t.AxZ, -t.AxX);
+            int steps = Mathf.CeilToInt(t.R / block) + 1;
+            float yaw = Mathf.Atan2(t.AxX, t.AxZ) * Mathf.Rad2Deg;
+            Vector2 c = new Vector2(t.X, t.Z);
+
+            // Sokaklar: izgara cizgileri boyunca, kasabanin icinde kalan ve raydan/sudan gecmeyen parcalar.
+            for (int i = -steps; i <= steps; i++)
+                for (int j = -steps; j < steps; j++)
+                {
+                    StreetSegment(t, c + right * (i * block) + fwd * (j * block), c + right * (i * block) + fwd * ((j + 1) * block), roads, widths, 9f);
+                    StreetSegment(t, c + fwd * (i * block) + right * (j * block), c + fwd * (i * block) + right * ((j + 1) * block), roads, widths, 9f);
+                }
+            // Istasyondan sehir merkezine ana cadde
+            StreetSegment(t, new Vector2(t.NodeX, t.NodeZ) + (c - new Vector2(t.NodeX, t.NodeZ)).normalized * 40f, c, roads, widths, 12f, true);
+
+            // Binalar: her blokta 2x2 arsa, cadde kenarina bakar.
+            float lot = (block - street) * 0.5f;
+            for (int i = -steps; i < steps; i++)
+                for (int j = -steps; j < steps; j++)
+                {
+                    if (rng.NextDouble() < 0.07) continue;                      // park / bos arsa
+                    for (int a = 0; a < 2; a++)
+                        for (int b = 0; b < 2; b++)
+                        {
+                            Vector2 p = c + right * (i * block + street * 0.5f + lot * (a + 0.5f))
+                                          + fwd * (j * block + street * 0.5f + lot * (b + 0.5f));
+                            float d = Vector2.Distance(p, c);
+                            float edge = EdgeRadius(t, p.x, p.y);
+                            if (d > edge) continue;
+                            float tt = d / edge;                                // 0 merkez, 1 kenar
+                            if (rng.NextDouble() > 1.1 - tt * 0.3) continue;    // kenara dogru biraz seyrelir
+                            if (!Buildable(p.x, p.y, 24f)) continue;
+
+                            GameObject prefab;
+                            float tall = 1f;
+                            if (tt < 0.3f) { prefab = rng.NextDouble() < 0.65 ? binaOfis : binaApartman; tall = 1.2f + (float)rng.NextDouble() * 0.8f; }
+                            else if (tt < 0.65f) { prefab = rng.NextDouble() < 0.75 ? binaApartman : binaDukkan; tall = 0.9f + (float)rng.NextDouble() * 0.4f; }
+                            else prefab = rng.NextDouble() < 0.3 ? binaDukkan : ev;
+                            if (prefab == null) continue;
+
+                            // Cepheyi en yakin caddeye cevir (arsanin kenarina gore 4 yonden biri).
+                            float face = yaw + (a == 0 ? -90f : 90f) + (rng.NextDouble() < 0.5 ? 0f : (b == 0 ? 180f : 0f));
+                            var go = Place(prefab, new Vector3(p.x, GroundAt(p.x, p.y), p.y), Quaternion.Euler(0f, face, 0f),
+                                           prefab == ev ? 0.9f + (float)rng.NextDouble() * 0.2f : 1f);
+                            if (go != null && tall != 1f) StretchUp(go, tall);
+                        }
+                }
+        }
+
+        private void BuildVillage(Town t, System.Random rng, List<Vector3> roads, List<float> widths)
+        {
+            // Ana yol: istasyondan kasaba merkezinden gecip karsi tarafa; evler iki yanina dizilir.
+            var node = new Vector2(t.NodeX, t.NodeZ);
+            var c = new Vector2(t.X, t.Z);
+            var dir = (c - node).normalized;
+            var side = new Vector2(dir.y, -dir.x);
+            float bend = ((float)rng.NextDouble() - 0.5f) * 0.6f;              // yol hafif kivrilsin
+            Vector2 prev = node + dir * 35f;
+            float len = Vector2.Distance(node, c) + t.R * 0.9f;
+            for (float s = 35f; s < len; s += 22f)
+            {
+                float k = s / len;
+                Vector2 p = node + dir * s + side * (Mathf.Sin(k * Mathf.PI) * bend * t.R * 0.5f);
+                StreetSegment(t, prev, p, roads, widths, 6f, true);
+                Vector2 tangent = (p - prev).normalized, n2 = new Vector2(tangent.y, -tangent.x);
+                prev = p;
+                if (s < 70f) continue;
+                for (int sgn = -1; sgn <= 1; sgn += 2)
+                {
+                    if (rng.NextDouble() < 0.3) continue;
+                    Vector2 h = p + n2 * sgn * (14f + (float)rng.NextDouble() * 6f) + tangent * ((float)rng.NextDouble() - 0.5f) * 8f;
+                    if (!Buildable(h.x, h.y, 22f)) continue;
+                    float face = Mathf.Atan2(-n2.x * sgn, -n2.y * sgn) * Mathf.Rad2Deg;   // yola bakar
+                    Place(rng.NextDouble() < 0.85 ? ev : binaDukkan, new Vector3(h.x, GroundAt(h.x, h.y), h.y),
+                          Quaternion.Euler(0f, face, 0f), 0.85f + (float)rng.NextDouble() * 0.3f);
+                }
+            }
+        }
+
+        // Iki nokta arasina yol koy: ikisi de kasabanin icinde, aradan ray ya da su gecmiyorsa.
+        private void StreetSegment(Town t, Vector2 a, Vector2 b, List<Vector3> roads, List<float> widths, float width, bool force = false)
+        {
+            if (!force && (Vector2.Distance(a, new Vector2(t.X, t.Z)) > EdgeRadius(t, a.x, a.y) * 0.92f ||
+                           Vector2.Distance(b, new Vector2(t.X, t.Z)) > EdgeRadius(t, b.x, b.y) * 0.92f)) return;
+            for (int k = 0; k <= 4; k++)
+            {
+                var m = Vector2.Lerp(a, b, k / 4f);
+                if (Lookup(_railDist, m.x, m.y) < (force ? 6f : 12f) || IsWet(m.x, m.y)) return;
+            }
+            roads.Add(new Vector3(a.x, GroundAt(a.x, a.y) + 0.3f, a.y));   // arazinin uzak mesafe basitlestirmesi yolu yutmasin
+            roads.Add(new Vector3(b.x, GroundAt(b.x, b.y) + 0.3f, b.y));
+            widths.Add(width);
+        }
+
+        // ------------------------------------------------------------ kara yollari
+        // Kasabalar arasi yollar: once her kasabayi en az bir komsuya baglayan agac (Prim MST), sonra
+        // sehirlerden en yakin ikinci kasabaya ek yol. Guzergah A* ile bulunur: maliyet egim, dag ve
+        // su ile artar; yol boylece vadilerden kivrilarak gecer. A*'in oncelik kuyrugu bizim MinHeap'imiz.
+        private void BuildHighways(List<Vector3> roads, List<float> widths)
+        {
+            int n = _towns.Count;
+            if (n < 2) return;
+            var pairs = new List<Vector2Int>();
+            var inTree = new bool[n];
+            var best = new float[n];
+            var from = new int[n];
+            for (int i = 0; i < n; i++) { best[i] = float.MaxValue; from[i] = -1; }
+            best[0] = 0f;
+            for (int k = 0; k < n; k++)                      // Prim: O(n^2), n kucuk
+            {
+                int u = -1;
+                for (int i = 0; i < n; i++) if (!inTree[i] && (u < 0 || best[i] < best[u])) u = i;
+                inTree[u] = true;
+                if (from[u] >= 0) pairs.Add(new Vector2Int(from[u], u));
+                for (int v = 0; v < n; v++)
+                {
+                    if (inTree[v]) continue;
+                    float d = TownDistance(u, v);
+                    if (d < best[v]) { best[v] = d; from[v] = u; }
+                }
+            }
+            for (int i = 0; i < n; i++)                      // sehirlere ek baglanti
+            {
+                if (!_towns[i].City) continue;
+                int second = -1, first = -1;
+                for (int j = 0; j < n; j++)
+                {
+                    if (j == i) continue;
+                    if (first < 0 || TownDistance(i, j) < TownDistance(i, first)) { second = first; first = j; }
+                    else if (second < 0 || TownDistance(i, j) < TownDistance(i, second)) second = j;
+                }
+                if (second >= 0 && !HasPair(pairs, i, second)) pairs.Add(new Vector2Int(i, second));
+            }
+
+            var heap = new TSim.Collections.MinHeap(Res * Res);
+            var cost = new float[Res * Res];
+            var prev = new int[Res * Res];
+            var path = new List<Vector2>();
+            foreach (var pr in pairs)
+            {
+                var a = _towns[pr.x]; var b = _towns[pr.y];
+                if (!RoadPath(new Vector2(a.X, a.Z), new Vector2(b.X, b.Z), heap, cost, prev, path)) continue;
+                for (int i = 0; i + 1 < path.Count; i++)
+                {
+                    Vector2 p0 = path[i], p1 = path[i + 1];
+                    roads.Add(new Vector3(p0.x, RoadY(p0), p0.y));
+                    roads.Add(new Vector3(p1.x, RoadY(p1), p1.y));
+                    widths.Add(8f);
+                }
+            }
+        }
+
+        private float TownDistance(int i, int j) =>
+            Vector2.Distance(new Vector2(_towns[i].X, _towns[i].Z), new Vector2(_towns[j].X, _towns[j].Z));
+
+        private static bool HasPair(List<Vector2Int> pairs, int a, int b)
+        {
+            foreach (var p in pairs) if ((p.x == a && p.y == b) || (p.x == b && p.y == a)) return true;
+            return false;
+        }
+
+        // Yol yuksekligi: arazi ustu; su ustunde kopru (su seviyesinin 3 m ustu).
+        private float RoadY(Vector2 p)
+        {
+            float g = GroundAt(p.x, p.y);
+            return g < WaterY + 0.5f ? WaterY + 3f : g + 0.3f;
+        }
+
+        // A*: arazi izgarasinda (513 x 513, ~20 m) en ucuz yol. Sonuc yumusatilmis noktalar.
+        private bool RoadPath(Vector2 start, Vector2 goal, TSim.Collections.MinHeap heap, float[] cost, int[] prev, List<Vector2> path)
+        {
+            path.Clear();
+            int Cell(Vector2 p) => Mathf.Clamp(Mathf.RoundToInt((p.y - MinZ) / _cellZ), 1, Res - 2) * Res
+                                 + Mathf.Clamp(Mathf.RoundToInt((p.x - MinX) / _cellX), 1, Res - 2);
+            int s = Cell(start), g = Cell(goal);
+            int gi = g % Res, gj = g / Res;
+            for (int i = 0; i < cost.Length; i++) { cost[i] = float.MaxValue; prev[i] = -1; }
+            heap.Clear();
+            cost[s] = 0f;
+            heap.Push(s, 0f);
+            int[] di = { 1, -1, 0, 0, 1, 1, -1, -1 }, dj = { 0, 0, 1, -1, 1, -1, 1, -1 };
+            bool found = false;
+            while (heap.TryPop(out int c, out _))
+            {
+                if (c == g) { found = true; break; }
+                int ci = c % Res, cj = c / Res;
+                float ch = _hWorld[cj, ci];
+                for (int k = 0; k < 8; k++)
+                {
+                    int ni = ci + di[k], nj = cj + dj[k];
+                    if (ni < 1 || nj < 1 || ni >= Res - 1 || nj >= Res - 1) continue;
+                    float x = MinX + ni * _cellX, z = MinZ + nj * _cellZ;
+                    if (x > _coastRows[nj] - 60f) continue;                         // denize girme
+                    float step = k < 4 ? _cellX : _cellX * 1.4142f;
+                    float nh = _hWorld[nj, ni];
+                    float slope = Mathf.Abs(nh - ch) / step;
+                    float c2 = step * (1f + slope * 25f + slope * slope * 400f);  // dik yokus cok pahali
+                    if (nh < WaterY + 0.5f) c2 *= 8f;                               // kopru pahali
+                    if (_railDist[nj, ni] < 12f) c2 *= 3f;                          // ray gecidi az olsun
+                    int nc = nj * Res + ni;
+                    float total = cost[c] + c2;
+                    if (total >= cost[nc]) continue;
+                    cost[nc] = total;
+                    prev[nc] = c;
+                    float hx = (gi - ni) * _cellX, hz = (gj - nj) * _cellZ;
+                    heap.Push(nc, total + 1.3f * Mathf.Sqrt(hx * hx + hz * hz));  // f = g + h (h biraz agir: daha hizli arama)
+                }
+            }
+            if (!found) return false;
+
+            var raw = new List<Vector2>();
+            for (int c = g; c >= 0; c = prev[c])
+                raw.Add(new Vector2(MinX + (c % Res) * _cellX, MinZ + (c / Res) * _cellZ));
+            raw.Reverse();
+            // Seyrelt (her 3 hucreden biri) ve iki kez Chaikin ile yumusat.
+            var pts = new List<Vector2>();
+            for (int i = 0; i < raw.Count; i += 3) pts.Add(raw[i]);
+            if (pts[pts.Count - 1] != raw[raw.Count - 1]) pts.Add(raw[raw.Count - 1]);
+            for (int it = 0; it < 2 && pts.Count > 2; it++)
+            {
+                var sm = new List<Vector2> { pts[0] };
+                for (int i = 0; i + 1 < pts.Count; i++)
+                {
+                    sm.Add(Vector2.Lerp(pts[i], pts[i + 1], 0.25f));
+                    sm.Add(Vector2.Lerp(pts[i], pts[i + 1], 0.75f));
+                }
+                sm.Add(pts[pts.Count - 1]);
+                pts = sm;
+            }
+            path.AddRange(pts);
+            return true;
+        }
+
+        // ------------------------------------------------------------ liman
+        // Kiyiya beton saha, denize uzanan uc iskele, iskele kenarlarinda vinçler, sahada konteyner
+        // yiginlari, arkada ambarlar ve iskelelere yanasmis gemiler.
+        private void BuildPort(System.Random rng)
+        {
+            MapNode port = null;
+            foreach (var nd in _map.Nodes) if (nd.Type == "liman") port = nd;
+            if (port == null) return;
+            // Liman, Liman kasabasinin guneyinde (alt tarafinda) kiyiya kurulur; boylece sehirle cakismaz.
+            // Saha, guneye inen hattin hemen dogusundan kiyiya kadar uzanir.
+            float cz = port.Z - 560f;
+            int row = Mathf.Clamp(Mathf.RoundToInt((cz - MinZ) / _cellZ), 0, Res - 1);
+            float coast = _coastRows[row];
+            float railX = coast - 300f;
+            for (float x = coast - 40f; x > coast - 900f; x -= 5f)
+                if (Lookup(_railDist, x, cz) < 6f) { railX = x; break; }
+
+            var concrete = Mat(new Color(0.62f, 0.61f, 0.58f), 0.1f);
+            var dark = Mat(new Color(0.2f, 0.21f, 0.23f), 0.2f);
+            var white = Mat(new Color(0.9f, 0.9f, 0.88f), 0.3f);
+            var hullRed = Mat(new Color(0.45f, 0.12f, 0.1f), 0.3f);
+            var roofBlue = Mat(new Color(0.25f, 0.35f, 0.5f), 0.2f);
+            Color[] boxColors = { new Color(0.75f, 0.2f, 0.15f), new Color(0.15f, 0.35f, 0.65f), new Color(0.2f, 0.55f, 0.3f),
+                                  new Color(0.85f, 0.6f, 0.15f), new Color(0.55f, 0.55f, 0.58f) };
+            var boxMats = new Material[boxColors.Length];
+            for (int i = 0; i < boxColors.Length; i++) boxMats[i] = Mat(boxColors[i], 0.25f);
+
+            // 1) Kara tarafinda beton saha (kiyidan en fazla 190 m iceri, 280 m genis)
+            float yardX0 = Mathf.Max(railX + 25f, coast - 190f), yardX1 = coast - 20f;
+            // Saha ust yuzeyi: altindaki arazinin en yuksek noktasi (cimen betondan disari cikmasin).
+            float top = GroundY;
+            for (float x = yardX0; x <= yardX1; x += 10f)
+                for (float z = cz - 150f; z <= cz + 150f; z += 10f)
+                    top = Mathf.Max(top, GroundAt(x, z));
+            top = Mathf.Min(top + 0.15f, -0.35f);                     // raylarin (y=0) altinda kalsin
+            Box(new Vector3((yardX0 + yardX1) * 0.5f, top - 10f, cz), new Vector3(yardX1 - yardX0, 20f, 280f), concrete);
+            Box(new Vector3(coast + 10f, -1.4f, cz), new Vector3(70f, 3.4f, 290f), concrete);   // rihtim duvari
+
+            // 2) Denize uzanan iki iskele + vinçler + gemiler
+            for (int k = 0; k <= 1; k++)
+            {
+                float pz = cz - 60f + k * 120f;
+                float px0 = coast + 40f, len = 150f;
+                Box(new Vector3(px0 + len * 0.5f, -1.4f, pz), new Vector3(len, 3.4f, 34f), concrete);
+                for (float x = px0 + 40f; x < px0 + len - 10f; x += 65f)
+                    Place(limanVinci, new Vector3(x, 0.3f, pz + 15f), Quaternion.Euler(0f, 90f, 0f));
+                // gemi: iskelenin kuzey yaninda
+                if (k == 0)
+                {
+                    float sx = px0 + 75f, sz = pz + 17f + 10f;
+                    Box(new Vector3(sx, -1f, sz), new Vector3(100f, 8f, 16f), hullRed);
+                    Box(new Vector3(sx, 3.1f, sz), new Vector3(97f, 0.4f, 14f), dark);                  // guverte
+                    Box(new Vector3(sx - 40f, 7.5f, sz), new Vector3(10f, 9f, 13f), white);               // kopru ustu
+                    for (int c = 0; c < 9; c++)                                                          // guvertede konteynerler
+                        Box(new Vector3(sx - 28f + c * 7f, 4.6f, sz), new Vector3(6.1f, 2.6f, 12f), boxMats[rng.Next(boxMats.Length)]);
+                }
+            }
+
+            // 3) Konteyner yiginlari: sahada sira sira, 1-4 kat
+            for (float x = yardX1 - 30f; x > yardX0 + 15f; x -= 9f)
+                for (float z = cz - 85f; z < cz + 85f; z += 4.2f)
+                {
+                    if ((int)((z - cz + 85f) / 30f) % 3 == 2) continue;                 // aralarda yol
+                    if (!PortFree(x, z)) continue;
+                    int h = 1 + rng.Next(3);
+                    for (int y = 0; y < h; y++)
+                        Box(new Vector3(x, top + 1.3f + y * 2.6f, z), new Vector3(6.1f, 2.6f, 2.45f),
+                            boxMats[rng.Next(boxMats.Length)]);
+                }
+
+            // 4) Ambarlar: sahanin iki yaninda (kuzey ve guney ucunda), ikiser tane
+            for (int side = -1; side <= 1; side += 2)
+                for (int k = 0; k < 2; k++)
+                {
+                    float wx = yardX0 + 40f + k * 72f, wz = cz + side * 112f;
+                    if (wx + 32f > yardX1) continue;
+                    Box(new Vector3(wx, top + 5f, wz), new Vector3(60f, 10f, 34f), concrete);
+                    Box(new Vector3(wx, top + 10.4f, wz), new Vector3(62f, 0.8f, 36f), roofBlue);
+                }
+        }
+
+        // Liman sahasi icin uygun mu: kara, raydan uzak, sehrin disinda.
+        private bool PortFree(float x, float z) =>
+            Lookup(_railDist, x, z) > 25f && !InTown(x, z, 0.95f) && Lookup(_hWorld, x, z) > WaterY + 0.5f;
+
+        private void Box(Vector3 center, Vector3 size, Material mat)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            DestroyImmediate(go.GetComponent<Collider>());
+            go.transform.SetParent(_root, false);
+            go.transform.position = center;
+            go.transform.localScale = size;
+            go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+        }
+
+        // Butun yollar tek mesh: koyu asfalt seritleri.
+        private void BuildRoadMesh(List<Vector3> roads, List<float> widths)
+        {
+            if (widths.Count == 0) return;
+            var verts = new List<Vector3>(widths.Count * 4);
+            var tris = new List<int>(widths.Count * 6);
+            for (int i = 0; i < widths.Count; i++)
+            {
+                Vector3 a = roads[2 * i], b = roads[2 * i + 1];
+                Vector3 d = b - a; d.y = 0f;
+                if (d.sqrMagnitude < 0.01f) continue;
+                Vector3 n = new Vector3(d.z, 0f, -d.x).normalized * (widths[i] * 0.5f);
+                Vector3 ext = d.normalized * (widths[i] * 0.5f);         // kavsaklarda bosluk kalmasin
+                int v = verts.Count;
+                verts.Add(a - ext - n); verts.Add(a - ext + n); verts.Add(b + ext + n); verts.Add(b + ext - n);
+                tris.Add(v); tris.Add(v + 2); tris.Add(v + 1); tris.Add(v); tris.Add(v + 3); tris.Add(v + 2);   // yukaridan bakinca saat yonu: on yuz
+            }
+            var mesh = Own(new Mesh { name = "Yollar", indexFormat = IndexFormat.UInt32 });
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            var go = Own(new GameObject("Yollar"));
+            go.transform.SetParent(_root, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var mat = Own(new Material(sh) { color = new Color(0.27f, 0.27f, 0.29f) });
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.15f);
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        // Binayi sadece dunya yukari ekseninde uzat (model ekseni farkli olabilir).
+        private void StretchUp(GameObject go, float factor)
+        {
+            Vector3 up = Quaternion.Inverse(go.transform.rotation) * Vector3.up;
+            Vector3 s = go.transform.localScale;
+            float ax = Mathf.Abs(up.x), ay = Mathf.Abs(up.y), az = Mathf.Abs(up.z);
+            if (ax >= ay && ax >= az) s.x *= factor; else if (ay >= az) s.y *= factor; else s.z *= factor;
+            go.transform.localScale = s;
         }
 
         private bool NearNode(float x, float z, float r)
