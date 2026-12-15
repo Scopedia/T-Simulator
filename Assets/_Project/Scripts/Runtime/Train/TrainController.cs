@@ -17,6 +17,7 @@ namespace TSim.Runtime.Train
         [SerializeField] private int startStation = 0;      // 0 = Merkez: tren bu istasyonun peronunda baslar
 
         private RouteFollower _follower;
+        private RailNetwork _net;
         private Light _headlight;
 
         // GPS
@@ -44,6 +45,13 @@ namespace TSim.Runtime.Train
         public int CurrentEdge => _follower.Edge;
         public WorldBuilder World => world;
 
+        // Vagonlar (TrainConsist) icin: ag, baslangic yeri ve lokomotif boyu.
+        public RailNetwork Network => _net;
+        public int StartEdge { get; private set; }
+        public float StartDistance { get; private set; }
+        public bool StartTowardB { get; private set; }
+        public float LocoLength { get; private set; } = 18f;
+
         // Start, butun OnEnable'lardan sonra calisir; dunya o sirada kurulmus olur.
         private void Start()
         {
@@ -56,6 +64,7 @@ namespace TSim.Runtime.Train
 
             var map = world.Map;
             var net = new RailNetwork(map.Nodes.Length, map.Edges.Length);
+            _net = net;
             var usable = new bool[map.Edges.Length];
             for (int e = 0; e < map.Edges.Length; e++)
             {
@@ -74,6 +83,9 @@ namespace TSim.Runtime.Train
             // Baslangic: istasyonun peronu; tren istasyondan disari bakar.
             if (!world.StationSite(startStation, out int startEdge, out float s)) { startEdge = 0; s = 0f; }
             bool towardB = map.Edges[startEdge].A == startStation;
+            StartEdge = startEdge;
+            StartDistance = s;
+            StartTowardB = towardB;
             _follower = new RouteFollower(net, startEdge, s, towardB, locomotive.MaxSpeed,
                                           locomotive.Acceleration, locomotive.Braking, locomotive.Drag);
 
@@ -167,6 +179,7 @@ namespace TSim.Runtime.Train
             t.localRotation = Quaternion.Euler(0f, yaw, 0f);
             b = LocalBounds(go);
             t.localPosition = new Vector3(-b.center.x, -b.min.y, -b.center.z);
+            LocoLength = Mathf.Max(6f, b.size.z);
         }
 
         private Bounds LocalBounds(GameObject go)

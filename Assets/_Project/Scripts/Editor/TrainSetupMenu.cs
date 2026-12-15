@@ -34,6 +34,17 @@ namespace TSim.Editor
             so.FindProperty("locomotive").objectReferenceValue = AssetDatabase.LoadAssetAtPath<LocomotiveDefinition>(dizelPath);
             so.ApplyModifiedProperties();
 
+            // Vagon dizisi: trene bagli, vagon tanimlari (SO) ile.
+            var consist = train.GetComponent<TrainConsist>();
+            if (consist == null) consist = Undo.AddComponent<TrainConsist>(train.gameObject);
+            var wagons = ProjectSetupMenu.Wagons();
+            var cso = new SerializedObject(consist);
+            var types = cso.FindProperty("wagonTypes");
+            types.arraySize = wagons.Length;
+            for (int i = 0; i < wagons.Length; i++) types.GetArrayElementAtIndex(i).objectReferenceValue = wagons[i];
+            cso.ApplyModifiedProperties();
+            AssetDatabase.SaveAssets();
+
             // Gosterge (HUD): trene ve gunes saatine bagla.
             var hud = Object.FindAnyObjectByType<HudView>();
             if (hud == null)
@@ -66,7 +77,7 @@ namespace TSim.Editor
 
             EditorSceneManager.MarkSceneDirty(train.gameObject.scene);
             Selection.activeGameObject = train.gameObject;
-            Debug.Log("T-Sim: Tren hazir. Play'e bas; W ileri, S fren/geri, A/D makas, G hedef, M harita, sag tik + fare kamera.");
+            Debug.Log("T-Sim: Tren hazir. Play'e bas; W ileri, S fren/geri, A/D makas, G hedef, M harita, E vagon bagla, Q birak, R ters cevir (doner platform), sag tik + fare kamera.");
         }
     }
 }

@@ -27,7 +27,11 @@ namespace TSim.Runtime.UI
         private static readonly string[] SwitchTexts = { "Makas: SOL  (A / D)", "Makas: DUZ  (A / D)", "Makas: SAG  (A / D)" };
         private static readonly string[] GearTexts = { "GERI", "ILERI" };
 
-        private Text _speed, _gear, _next, _switch, _time, _dest, _km;
+        private Text _speed, _gear, _next, _switch, _time, _dest, _km, _wagons, _status;
+        private TrainConsist _consist;
+        private string[] _wagonTexts;      // "Vagon: 3/12  (E bagla, Q birak)" ...
+        private int _lastWagons = -1;
+        private string _lastStatus;
         private int _lastKmh = -1, _lastMinute = -1, _lastNode = -1, _lastChoice = 2, _lastGear = -1;
         private int _lastDest = -2, _lastTenths = -2;
 
@@ -54,6 +58,8 @@ namespace TSim.Runtime.UI
             _time = Label(canvasGo.transform, font, new Vector2(1f, 1f), new Vector2(-30f, -30f), 30, TextAnchor.UpperRight);
             _dest = Label(canvasGo.transform, font, new Vector2(0f, 1f), new Vector2(30f, -110f), 26, TextAnchor.UpperLeft);
             _km = Label(canvasGo.transform, font, new Vector2(0f, 1f), new Vector2(30f, -144f), 24, TextAnchor.UpperLeft);
+            _wagons = Label(canvasGo.transform, font, new Vector2(0f, 1f), new Vector2(30f, -190f), 24, TextAnchor.UpperLeft);
+            _status = Label(canvasGo.transform, font, new Vector2(0.5f, 0f), new Vector2(0f, 120f), 30, TextAnchor.LowerCenter);
 
             _kmTexts = new string[1000];
             for (int i = 0; i < _kmTexts.Length; i++) _kmTexts[i] = (i / 10) + "." + (i % 10) + " km";
@@ -63,6 +69,13 @@ namespace TSim.Runtime.UI
         {
             // Istasyon adlari dunya kurulduktan sonra belli olur; bir kez hazirlanir.
             if (train == null) return;
+            _consist = train.GetComponent<TrainConsist>();
+            if (_consist != null)
+            {
+                _wagonTexts = new string[_consist.MaxWagons + 1];
+                for (int i = 0; i < _wagonTexts.Length; i++)
+                    _wagonTexts[i] = "Vagon: " + i + "/" + _consist.MaxWagons + "  (E bagla, Q birak)";
+            }
             _nextTexts = new string[train.NodeCount];
             _destTexts = new string[train.NodeCount];
             for (int i = 0; i < _nextTexts.Length; i++)
@@ -103,6 +116,15 @@ namespace TSim.Runtime.UI
                 }
             }
 
+            // Vagon sayisi ve son islemin mesaji (hazir stringler; sadece degisince atanir)
+            if (_consist != null && _wagonTexts != null)
+            {
+                int w = Mathf.Clamp(_consist.WagonCount, 0, _wagonTexts.Length - 1);
+                if (w != _lastWagons) { _lastWagons = w; _wagons.text = _wagonTexts[w]; }
+                string st = _consist.StatusVisible ? _consist.Status : "";
+                if (!ReferenceEquals(st, _lastStatus)) { _lastStatus = st; _status.text = st; }
+            }
+
             if (clock != null)
             {
                 int minute = Mathf.Clamp((int)(clock.Hour * 60f), 0, _clockTexts.Length - 1);
@@ -117,7 +139,7 @@ namespace TSim.Runtime.UI
             var rt = go.AddComponent<RectTransform>();
             rt.anchorMin = rt.anchorMax = rt.pivot = anchor;
             rt.anchoredPosition = pos;
-            rt.sizeDelta = new Vector2(600f, size + 12f);
+            rt.sizeDelta = new Vector2(900f, size + 12f);
             var text = go.AddComponent<Text>();
             text.font = font;
             text.fontSize = size;

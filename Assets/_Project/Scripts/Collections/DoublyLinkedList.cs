@@ -1,5 +1,6 @@
-using Codice.Client.BaseCommands.Differences;
-using Onigwrap;
+using Codice.Client.BaseCommands.Merge.Restorer;
+using Codice.CM.Common.Import;
+using Mono.Cecil.Cil;
 
 namespace TSim.Collections
 {
@@ -9,7 +10,8 @@ namespace TSim.Collections
     // Neden dizi degil? Ortadan vagon cikarmak ya da treni ikiye bolmek dizide O(n) kaydirma ister;
     // bagli listede sadece birkac Prev/Next baglantisini degistirmek yeter: O(1).
     //
-    // AddFirst O(1) | AddLast O(1) | Remove(dugum) O(1) | Count O(1) | Contains O(n)
+    // AddFirst O(1) | AddLast O(1) | Remove(dugum) O(1) | Count O(1)
+    // SplitAfter O(k) | Concat O(m) | Reverse O(n)   (k, m: tasinan dugum sayisi)
     public sealed class DoublyLinkedList<T>
     {
         public sealed class Node
@@ -47,7 +49,7 @@ namespace TSim.Collections
             return node;
         }
 
-       
+        // Sona ekle. O(1) - _tail tutuldugu icin listeyi gezmeye gerek yok.
         public Node AddLast(T value)
         {
             var node = new Node(value) { List = this };
@@ -65,7 +67,7 @@ namespace TSim.Collections
             return node;
         }
 
-        
+        // Herhangi bir dugumu cikar. O(1) - komsularin iki baglantisi degisir, kaydirma yok.
         public bool Remove(Node node)
         {
             if (node == null || node.List != this) return false;
@@ -78,6 +80,77 @@ namespace TSim.Collections
             node.List = null;
             _count--;
             return true;
+        }
+
+        // ------------------------------------------------------------ tren islemleri
+        // Bu uc islem TrainChain'in (vagon dizisi) kalbi: Q ile vagon birakmak, E ile vagon
+        // baglamak, doner platformda sirayi ters cevirmek.
+
+        // Treni ikiye bol: 'node'dan SONRAKI butun dugumler yeni bir listeye gecer, 'node' bu listenin
+        // son dugumu olur.   Ornek: [Lok, A, B, C].SplitAfter(A)  ->  bu liste [Lok, A], donen [B, C]
+        //
+        // Big-O: baglantiyi koparmak O(1) (iki Prev/Next). Ama kopan kismin Count'unu ve her dugumun
+        // List sahipligini guncellemek icin o kismi bir kez geziyoruz: O(k), k = kopan dugum sayisi.
+        // Dizide ayni is k elemani yeni diziye kopyalamak olurdu.
+        
+       
+        public DoublyLinkedList<T> SplitAfter(Node node)
+
+        {
+
+            if (node == null || node.List != this) return null;
+            var rest = new DoublyLinkedList<T>();
+            if (node.Next == null) return rest;
+            rest._head = node.Next;
+            rest._tail = _tail;
+            rest._head.Prev = null;
+            node.Next = null;
+            _tail = node;
+            for (var n = rest._head; n != null; n = n.Next)
+            {
+                n.List = rest;
+                rest._count++;
+            }
+            _count -= rest._count;
+            return rest;
+        }
+
+        public void Concat(DoublyLinkedList<T> other)
+        {
+            if (other == null || other._count == 0 || other == this) return;
+            for(var n = other._head; n != null; n = n.Next)
+            {
+                n.List = this;
+            }
+            if(_head == null)
+            {
+                _head = other._head;
+            }
+            else
+            {
+                _tail.Next = other._head;
+                other._head.Prev = _tail;
+            }
+            _tail = other._tail;
+            _count += other._count;
+            other._head = null;
+            other._tail = null;
+            other._count = 0;
+        }
+
+        // Sirayi ters cevir: [A, B, C] -> [C, B, A]. O(n), ek bellek yok.
+      
+        public void Reverse()
+        {
+           for(var n = _head; n!=null;n = n.Prev)
+            {
+                var tmp = n.Next;
+                n.Next = n.Prev;
+                n.Prev = tmp;
+            }
+            var t = _head;
+            _head =_tail;
+            _tail = t; 
         }
 
         // Basa gore sirayla degerleri diziye yazar (testler ve hata ayiklama icin). O(n)

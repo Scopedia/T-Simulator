@@ -1174,7 +1174,7 @@ namespace TSim.Runtime.World
                 if (Lookup(_railDist, x, z) < 30f || Lookup(_riverDist, x, z) < 70f) continue;
                 float h = Lookup(_hWorld, x, z);
                 if (h < GroundY - 0.2f || h > 88f) continue;          // kar cizgisinin ustunde agac yok
-                if (InTown(x, z, 1.15f)) continue;
+                if (InTown(x, z, 1.15f) || InPort(x, z)) continue;
 
                 int proto = h > 20f || rng.NextDouble() < 0.35 ? 0 : 1;   // yamaclarda cam, ovada yaprakli
                 float scale = _fixScale * (1.0f + (float)rng.NextDouble() * 0.9f);
@@ -1197,7 +1197,7 @@ namespace TSim.Runtime.World
                 float x = Mathf.Lerp(MinX, MaxX, (float)rng.NextDouble());
                 float z = Mathf.Lerp(MinZ, MaxZ, (float)rng.NextDouble());
                 float h = Lookup(_hWorld, x, z);
-                if (h < 15f || Lookup(_railDist, x, z) < 30f) continue;
+                if (h < 15f || Lookup(_railDist, x, z) < 30f || InPort(x, z)) continue;
                 float y = _terrain.SampleHeight(new Vector3(x, 0f, z)) + _terrain.transform.position.y;
                 Place(kaya, new Vector3(x, y - 0.3f, z), Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), 1f + (float)rng.NextDouble() * 1.5f);
             }
@@ -1636,19 +1636,46 @@ namespace TSim.Runtime.World
         // ------------------------------------------------------------ liman
         // Kiyiya beton saha, denize uzanan uc iskele, iskele kenarlarinda vinçler, sahada konteyner
         // yiginlari, arkada ambarlar ve iskelelere yanasmis gemiler.
+        // Liman yerel koordinatlari: a = raya dik, denize dogru; b = raya paralel. Kokeni istasyondaki ray.
+        private Vector3 _portO, _portA, _portB;
+        private Quaternion _portRot;
+        private float _portA0, _portA1, _portHalfB;
+        private bool _hasPort;
+
+        // Nokta liman sahasinin (iskeleler dahil) icinde mi? Agac ve bina koymamak icin.
+        private bool InPort(float x, float z)
+        {
+            if (!_hasPort) return false;
+            float dx = x - _portO.x, dz = z - _portO.z;
+            float a = dx * _portA.x + dz * _portA.z, b = dx * _portB.x + dz * _portB.z;
+            return a > _portA0 && a < _portA1 && b > -_portHalfB && b < _portHalfB;
+        }
+
+        private Vector3 PW(float a, float y, float b) => _portO + _portA * a + _portB * b + Vector3.up * y;
+
         private void BuildPort(System.Random rng)
         {
             MapNode port = null;
             foreach (var nd in _map.Nodes) if (nd.Type == "liman") port = nd;
-            if (port == null) return;
-            // Liman, Liman kasabasinin guneyinde (alt tarafinda) kiyiya kurulur; boylece sehirle cakismaz.
-            // Saha, guneye inen hattin hemen dogusundan kiyiya kadar uzanir.
-            float cz = port.Z - 560f;
-            int row = Mathf.Clamp(Mathf.RoundToInt((cz - MinZ) / _cellZ), 0, Res - 1);
-            float coast = _coastRows[row];
-            float railX = coast - 300f;
-            for (float x = coast - 40f; x > coast - 900f; x -= 5f)
-                if (Lookup(_railDist, x, cz) < 6f) { railX = x; break; }
+            _hasPort = false;
+            if (port == null || !_stationSites.TryGetValue(port.Id, out Site site)) return;
+
+            // Saha, Liman istasyonundaki raya paralel kurulur: istasyonun yanindan kiyiya kadar uzanir,
+            // iskeleler denize acilir. Tum parcalar bu yerel eksenlerde yerlestirilip dondurulur.
+            var along = new Vector3(site.DirX, 0f, site.DirZ).normalized;
+            var across = new Vector3(along.z, 0f, -along.x);                 // rayin sagi
+            if (across.x < 0f) { across = -across; along = -along; }          // deniz dogu tarafta
+            _portO = new Vector3(site.Pos.x, 0f, site.Pos.z);
+            _portA = across;
+            _portB = along;
+            _portRot = Quaternion.LookRotation(along, Vector3.up);            // yerel x = across, z = along
+
+            float coast = 600f;                                                // istasyondan kiyiya mesafe
+            for (float d = 40f; d < 1500f; d += 5f)
+            {
+                var w = PW(d, 0f, 0f);
+                if (Lookup(_hWorld, w.x, w.z) < WaterY) { coast = d; break; }
+            }
 
             var concrete = Mat(new Color(0.62f, 0.61f, 0.58f), 0.1f);
             var dark = Mat(new Color(0.2f, 0.21f, 0.23f), 0.2f);
@@ -1660,63 +1687,78 @@ namespace TSim.Runtime.World
             var boxMats = new Material[boxColors.Length];
             for (int i = 0; i < boxColors.Length; i++) boxMats[i] = Mat(boxColors[i], 0.25f);
 
-            // 1) Kara tarafinda beton saha (kiyidan en fazla 190 m iceri, 280 m genis)
-            float yardX0 = Mathf.Max(railX + 25f, coast - 190f), yardX1 = coast - 20f;
-            // Saha ust yuzeyi: altindaki arazinin en yuksek noktasi (cimen betondan disari cikmasin).
-            float top = GroundY;
-            for (float x = yardX0; x <= yardX1; x += 10f)
-                for (float z = cz - 150f; z <= cz + 150f; z += 10f)
-                    top = Mathf.Max(top, GroundAt(x, z));
-            top = Mathf.Min(top + 0.15f, -0.35f);                     // raylarin (y=0) altinda kalsin
-            Box(new Vector3((yardX0 + yardX1) * 0.5f, top - 10f, cz), new Vector3(yardX1 - yardX0, 20f, 280f), concrete);
-            Box(new Vector3(coast + 10f, -1.4f, cz), new Vector3(70f, 3.4f, 290f), concrete);   // rihtim duvari
+            // 1) Beton saha: istasyon binasinin otesinden (45 m) kiyiya kadar, raya paralel 280 m
+            float a0 = 45f, a1 = Mathf.Max(coast - 20f, a0 + 140f);
+            float top = GroundY;                                               // cimen betondan cikmasin
+            for (float a = a0 - 10f; a <= a1 + 10f; a += 5f)
+                for (float b = -150f; b <= 150f; b += 5f)
+                {
+                    var w = PW(a, 0f, b);
+                    top = Mathf.Max(top, GroundAt(w.x, w.z));
+                }
+            top = Mathf.Min(top + 0.3f, GroundY + 10f);                        // saha raydan uzak; havada da kalmasin
+            _portA0 = a0 - 5f; _portA1 = a1 + 240f; _portHalfB = 150f; _hasPort = true;
+            // Sahanin ustune dusen kasaba binalarini kaldir (ev ile ambar ic ice girmesin).
+            for (int c = _root.childCount - 1; c >= 0; c--)
+            {
+                var t = _root.GetChild(c);
+                if (InPort(t.position.x, t.position.z)) DestroyImmediate(t.gameObject);
+            }
+            PBox((a0 + a1) * 0.5f, top - 10f, 0f, new Vector3(a1 - a0, 20f, 280f), concrete);
+            PBox(a1 + 30f, -1.4f, 0f, new Vector3(70f, 3.4f, 290f), concrete);  // rihtim
 
-            // 2) Denize uzanan iki iskele + vinçler + gemiler
+            // 2) Denize uzanan iki iskele + vinçler + bir gemi
             for (int k = 0; k <= 1; k++)
             {
-                float pz = cz - 60f + k * 120f;
-                float px0 = coast + 40f, len = 150f;
-                Box(new Vector3(px0 + len * 0.5f, -1.4f, pz), new Vector3(len, 3.4f, 34f), concrete);
-                for (float x = px0 + 40f; x < px0 + len - 10f; x += 65f)
-                    Place(limanVinci, new Vector3(x, 0.3f, pz + 15f), Quaternion.Euler(0f, 90f, 0f));
-                // gemi: iskelenin kuzey yaninda
+                float pb = -60f + k * 120f;
+                float pa0 = a1 + 60f, len = 150f;
+                PBox(pa0 + len * 0.5f, -1.4f, pb, new Vector3(len, 3.4f, 34f), concrete);
+                for (float a = pa0 + 40f; a < pa0 + len - 10f; a += 65f)
+                    Place(limanVinci, PW(a, 0.3f, pb + 15f), _portRot * Quaternion.Euler(0f, 90f, 0f));
                 if (k == 0)
                 {
-                    float sx = px0 + 75f, sz = pz + 17f + 10f;
-                    Box(new Vector3(sx, -1f, sz), new Vector3(100f, 8f, 16f), hullRed);
-                    Box(new Vector3(sx, 3.1f, sz), new Vector3(97f, 0.4f, 14f), dark);                  // guverte
-                    Box(new Vector3(sx - 40f, 7.5f, sz), new Vector3(10f, 9f, 13f), white);               // kopru ustu
-                    for (int c = 0; c < 9; c++)                                                          // guvertede konteynerler
-                        Box(new Vector3(sx - 28f + c * 7f, 4.6f, sz), new Vector3(6.1f, 2.6f, 12f), boxMats[rng.Next(boxMats.Length)]);
+                    float sa = pa0 + 75f, sb = pb + 27f;
+                    PBox(sa, -1f, sb, new Vector3(100f, 8f, 16f), hullRed);
+                    PBox(sa, 3.1f, sb, new Vector3(97f, 0.4f, 14f), dark);               // guverte
+                    PBox(sa - 40f, 7.5f, sb, new Vector3(10f, 9f, 13f), white);          // kopru ustu
+                    for (int c = 0; c < 9; c++)
+                        PBox(sa - 28f + c * 7f, 4.6f, sb, new Vector3(6.1f, 2.6f, 12f), boxMats[rng.Next(boxMats.Length)]);
                 }
             }
 
-            // 3) Konteyner yiginlari: sahada sira sira, 1-4 kat
-            for (float x = yardX1 - 30f; x > yardX0 + 15f; x -= 9f)
-                for (float z = cz - 85f; z < cz + 85f; z += 4.2f)
+            // 3) Konteyner yiginlari: ortada iki blok, aralarinda yol
+            for (float a = a1 - 25f; a > a0 + 15f; a -= 8f)
+                for (float b = -100f; b < 100f; b += 4.2f)
                 {
-                    if ((int)((z - cz + 85f) / 30f) % 3 == 2) continue;                 // aralarda yol
-                    if (!PortFree(x, z)) continue;
+                    if ((int)((b + 100f) / 30f) % 3 == 2) continue;
+                    if (a < a0 + 150f && Mathf.Abs(b) > 90f) continue;              // ambarlarin yeri
+                    var w = PW(a, 0f, b);
+                    if (!PortFree(w.x, w.z)) continue;
                     int h = 1 + rng.Next(3);
                     for (int y = 0; y < h; y++)
-                        Box(new Vector3(x, top + 1.3f + y * 2.6f, z), new Vector3(6.1f, 2.6f, 2.45f),
-                            boxMats[rng.Next(boxMats.Length)]);
+                        PBox(a, top + 1.3f + y * 2.6f, b, new Vector3(6.1f, 2.6f, 2.45f), boxMats[rng.Next(boxMats.Length)]);
                 }
 
-            // 4) Ambarlar: sahanin iki yaninda (kuzey ve guney ucunda), ikiser tane
+            // 4) Ambarlar: sahanin iki yaninda, ikiser tane
             for (int side = -1; side <= 1; side += 2)
                 for (int k = 0; k < 2; k++)
                 {
-                    float wx = yardX0 + 40f + k * 72f, wz = cz + side * 112f;
-                    if (wx + 32f > yardX1) continue;
-                    Box(new Vector3(wx, top + 5f, wz), new Vector3(60f, 10f, 34f), concrete);
-                    Box(new Vector3(wx, top + 10.4f, wz), new Vector3(62f, 0.8f, 36f), roofBlue);
+                    float wa = a0 + 40f + k * 72f, wb = side * 112f;
+                    if (wa + 32f > a1) continue;
+                    PBox(wa, top + 5f, wb, new Vector3(60f, 10f, 34f), concrete);
+                    PBox(wa, top + 10.4f, wb, new Vector3(62f, 0.8f, 36f), roofBlue);
                 }
         }
 
-        // Liman sahasi icin uygun mu: kara, raydan uzak, sehrin disinda.
-        private bool PortFree(float x, float z) =>
-            Lookup(_railDist, x, z) > 25f && !InTown(x, z, 0.95f) && Lookup(_hWorld, x, z) > WaterY + 0.5f;
+        // Liman yerel koordinatlarinda kutu: (a, y, b) merkez, boyut yerel eksenlerde.
+        private void PBox(float a, float y, float b, Vector3 size, Material mat)
+        {
+            Box(PW(a, y, b), size, mat);
+            _root.GetChild(_root.childCount - 1).rotation = _portRot;
+        }
+
+        // Liman sahasinda konteyner konabilir mi: raydan uzak (saha zaten karada).
+        private bool PortFree(float x, float z) => Lookup(_railDist, x, z) > 8f;
 
         private void Box(Vector3 center, Vector3 size, Material mat)
         {

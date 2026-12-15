@@ -621,6 +621,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2047082356}
   - component: {fileID: 2047082355}
+  - component: {fileID: 2047082357}
   m_Layer: 0
   m_Name: Tren
   m_TagString: Untagged
@@ -658,6 +659,26 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2047082357
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2047082354}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bc4faecfc3f083540afa754eb4de6e38, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TSim.Runtime::TSim.Runtime.Train.TrainConsist
+  wagonTypes:
+  - {fileID: 11400000, guid: b7e2af6bd67d1c84586a17da471008e9, type: 2}
+  - {fileID: 11400000, guid: 51ba20b722742ed43a585bb03f506321, type: 2}
+  - {fileID: 11400000, guid: ae5e60f6367d9bf4b95e8c59d2e56723, type: 2}
+  - {fileID: 11400000, guid: e77013cf2c3a5e649ad34df2a448d5cd, type: 2}
+  maxWagons: 12
+  cutSize: 3
+  couplerGap: 1.2
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
