@@ -38,6 +38,7 @@ namespace TSim.Editor
             var basePrefab = WagonBase();
             foreach (var name in new[] { "Vagon_Komur", "Vagon_Konteyner", "Vagon_Tanker", "Vagon_Yolcu" })
                 WagonVariant(basePrefab, name);
+            Wagons();
 
             // Sahnedeki trene dizel lokomotifi ver.
             var train = Object.FindAnyObjectByType<TrainController>();
@@ -101,6 +102,40 @@ namespace TSim.Editor
             so.FindProperty("drag").floatValue = drag;
             so.FindProperty("price").intValue = price;
             so.FindProperty("prefab").objectReferenceValue = prefab;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return def;
+        }
+
+        /// <summary>
+        /// Vagon tanimlari (SO): hangi vagon hangi istasyon turunde yuklenir. Var olanlara dokunmaz.
+        /// </summary>
+        public static WagonDefinition[] Wagons()
+        {
+            Folder(Root + "Data/Wagons");
+            return new[]
+            {
+                Wagon("Vagon_Yolcu", "Yolcu", 30, "sehir", "istasyon"),
+                Wagon("Vagon_Komur", "Komur", 45, "maden"),
+                Wagon("Vagon_Konteyner", "Konteyner", 55, "liman"),
+                Wagon("Vagon_Tanker", "Tanker", 60, "depo", "doner"),
+            };
+        }
+
+        private static WagonDefinition Wagon(string model, string display, int payPerKm, params string[] loadsAt)
+        {
+            string defPath = Root + "Data/Wagons/" + display + ".asset";
+            var def = AssetDatabase.LoadAssetAtPath<WagonDefinition>(defPath);
+            if (def != null) return def;
+            def = ScriptableObject.CreateInstance<WagonDefinition>();
+            AssetDatabase.CreateAsset(def, defPath);
+            var so = new SerializedObject(def);
+            so.FindProperty("displayName").stringValue = display;
+            so.FindProperty("prefab").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<GameObject>(Root + "Prefabs/Wagons/" + model + ".prefab");
+            so.FindProperty("payPerKm").intValue = payPerKm;
+            var arr = so.FindProperty("loadsAt");
+            arr.arraySize = loadsAt.Length;
+            for (int i = 0; i < loadsAt.Length; i++) arr.GetArrayElementAtIndex(i).stringValue = loadsAt[i];
             so.ApplyModifiedPropertiesWithoutUndo();
             return def;
         }
