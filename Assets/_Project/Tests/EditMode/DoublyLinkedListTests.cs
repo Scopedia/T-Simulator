@@ -213,5 +213,38 @@ namespace TSim.Tests
             one.Reverse();
             CollectionAssert.AreEqual(new[] { "Lok" }, one.ToArray());
         }
+
+        // ------------------------------------------------------------ InsertAfter
+
+        [Test]
+        public void InsertAfter_Middle()
+        {
+            var list = Train();                                    // Lok, Komur, Yolcu
+            var node = list.InsertAfter(list.First, "Zirhli");
+            CollectionAssert.AreEqual(new[] { "Lok", "Zirhli", "Komur", "Yolcu" }, list.ToArray());
+            Assert.AreEqual(4, list.Count);
+            Assert.AreSame(list.First, node.Prev);
+            Assert.AreEqual("Komur", node.Next.Value);
+            Assert.AreSame(node, node.Next.Prev);
+            Assert.AreSame(list, node.List);
+        }
+
+        [Test]
+        public void InsertAfter_Last_BecomesTail()
+        {
+            var list = Train();
+            var node = list.InsertAfter(list.Last, "Tanker");
+            Assert.AreSame(node, list.Last);
+            CollectionAssert.AreEqual(new[] { "Lok", "Komur", "Yolcu", "Tanker" }, list.ToArray());
+        }
+
+        [Test]
+        public void InsertAfter_ForeignNode_ReturnsNull()
+        {
+            var a = Train();
+            var b = Train();
+            Assert.IsNull(a.InsertAfter(b.First, "X"));
+            Assert.AreEqual(3, a.Count);
+        }
     }
 }

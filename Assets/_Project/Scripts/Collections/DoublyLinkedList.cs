@@ -1,7 +1,3 @@
-using Codice.Client.BaseCommands.Merge.Restorer;
-using Codice.CM.Common.Import;
-using Mono.Cecil.Cil;
-
 namespace TSim.Collections
 {
     // Cift yonlu bagli liste: her dugum hem onundekini (Prev) hem arkasindakini (Next) bilir.
@@ -10,7 +6,7 @@ namespace TSim.Collections
     // Neden dizi degil? Ortadan vagon cikarmak ya da treni ikiye bolmek dizide O(n) kaydirma ister;
     // bagli listede sadece birkac Prev/Next baglantisini degistirmek yeter: O(1).
     //
-    // AddFirst O(1) | AddLast O(1) | Remove(dugum) O(1) | Count O(1)
+    // AddFirst O(1) | AddLast O(1) | InsertAfter O(1) | Remove(dugum) O(1) | Count O(1)
     // SplitAfter O(k) | Concat O(m) | Reverse O(n)   (k, m: tasinan dugum sayisi)
     public sealed class DoublyLinkedList<T>
     {
@@ -67,6 +63,23 @@ namespace TSim.Collections
             return node;
         }
 
+        // 'node'un hemen arkasina yeni bir dugum ekle. O(1)
+        // Ornek: [Lok, A, B].InsertAfter(A, Zirhli)  ->  [Lok, A, Zirhli, B]   (zirhli vagon trenin ortasina girer)
+        // Dizide ortaya eklemek arkadaki her elemani kaydirmak demek: O(n). Burada sadece 4 baglanti degisir.
+       
+        public Node InsertAfter(Node node, T value)
+        {
+            if (node == null || node.List != this) return null ;
+            if (node.Next == null) return AddLast(value);
+            var n = new Node(value) { List = this };
+            n.Prev = node;
+            n.Next = node.Next;
+            node.Next.Prev = n;
+            node.Next = n;
+            _count++;
+            return n;
+        }
+        
         // Herhangi bir dugumu cikar. O(1) - komsularin iki baglantisi degisir, kaydirma yok.
         public bool Remove(Node node)
         {
@@ -82,16 +95,16 @@ namespace TSim.Collections
             return true;
         }
 
-        // ------------------------------------------------------------ tren islemleri
-        // Bu uc islem TrainChain'in (vagon dizisi) kalbi: Q ile vagon birakmak, E ile vagon
+        //tren islemleri
+        // bu uc islem TrainChain'in (vagon dizisi) kalbi: Q ile vagon birakmak, E ile vagon
         // baglamak, doner platformda sirayi ters cevirmek.
 
         // Treni ikiye bol: 'node'dan SONRAKI butun dugumler yeni bir listeye gecer, 'node' bu listenin
         // son dugumu olur.   Ornek: [Lok, A, B, C].SplitAfter(A)  ->  bu liste [Lok, A], donen [B, C]
         //
-        // Big-O: baglantiyi koparmak O(1) (iki Prev/Next). Ama kopan kismin Count'unu ve her dugumun
-        // List sahipligini guncellemek icin o kismi bir kez geziyoruz: O(k), k = kopan dugum sayisi.
-        // Dizide ayni is k elemani yeni diziye kopyalamak olurdu.
+        // big-O: baglantiyi koparmak O(1) (iki Prev/Next). Ama kopan kismin Count'unu ve her dugumun
+        // list sahipligini guncellemek icin o kismi bir kez geziyoruz: O(k), k = kopan dugum sayisi.
+        // dizide ayni is k elemani yeni diziye kopyalamak olurdu.
         
        
         public DoublyLinkedList<T> SplitAfter(Node node)

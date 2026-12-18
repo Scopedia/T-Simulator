@@ -1,5 +1,3 @@
-using TSim.Collections;
-using TSim.Runtime.World;
 using TSim.Simulation;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -7,16 +5,12 @@ using UnityEngine.InputSystem;
 namespace TSim.Runtime.Train
 {
     /// <summary>
-    /// Trenin vagon dizisi (TrainChain). Dizi bizim DoublyLinkedList'imiz: lokomotif basta, vagonlar
-    /// arkada.
-    ///   E        : istasyonda o istasyonun yukunden bir grup vagon bagla   -> Concat
-    ///   Q        : en arkadaki vagonu birak (teslim)                      -> SplitAfter(sondan bir onceki)
-    ///   Shift+Q  : butun vagonlari birak                                  -> SplitAfter(lokomotif)
-    ///   R        : doner platformda vagon sirasini ters cevir             -> SplitAfter + Reverse + Concat
-    ///
-    /// Vagonlar lokomotifin izinde (TrainTrail) durur: lokomotif nereden gectiyse onlar da oradan gecer.
-    /// Vagon modelleri basta bir kez olusturulur ve havuzda (ArrayStack) bekler; Update/LateUpdate'te
-    /// Instantiate yok. Sadece tusa basildigi anda kucuk bir liste ayrilir.
+    /// Vagonlarin Unity katmani (kural: "Thin MonoBehaviours"). Butun mantik saf C#'ta:
+    /// TrainChain (vagon dizisi), TrainTrail (lokomotifin izi), StationIndex (en yakin istasyon).
+    /// Bu bilesen sadece tuslari okur, sonucu modellere uygular.
+    ///   E: bagla (Concat) · Q: son vagonu birak · Shift+Q: hepsini birak (SplitAfter) · R: doner platformda ters cevir
+    /// Update / LateUpdate'te bellek ayirmaz; vagon modelleri basta bir kez olusturulur.
+    /// Vagonlar LateUpdate'te cizilir (sunum sayfa 9): lokomotif Update'te ilerledikten sonra.
     /// </summary>
     [RequireComponent(typeof(TrainController))]
     public sealed class TrainConsist : MonoBehaviour
@@ -25,32 +19,27 @@ namespace TSim.Runtime.Train
         [SerializeField, Min(1)] private int maxWagons = 12;
         [SerializeField, Min(1)] private int cutSize = 3;          // E ile bir seferde baglanan vagon
         [SerializeField, Min(0f)] private float couplerGap = 1.2f; // iki vagon arasi bosluk (m)
+        [SerializeField, Min(10f)] private float stationRadius = 170f;
 
-        private const float StationRadius = 170f;                 // bu kadar yakindaysa "istasyondasin"
         private const float StopSpeed = 0.3f;                     // m/s; bundan yavassa "durdun"
         private const float MessageSeconds = 4f;
 
-        public sealed class Car
-        {
-            public int Kind = -1;          // wagonTypes indeksi; -1 lokomotif
-            public Transform View;
-            public float Length;
-        }
-
         private TrainController _train;
-        private DoublyLinkedList<Car> _chain;
-        private ArrayStack<Car>[] _pool;
+        private TrainChain _chain;
         private TrainTrail _trail;
         private TrailExtender _extender;
+        private StationIndex _stations;
         private bool _ready;
         private float _odo, _lastX, _lastZ;
 
-        private int[] _stationNode;
-        private float[] _stationX, _stationZ;
+        // Gorunumler: vagon numarasi -> model. Yerlesim icin hazir diziler (her karede yeniden kullanilir).
+        private Transform[] _views;
+        private bool[] _shown, _inChain;
+        private int[] _ids;
+        private float[] _centers, _lengths;
         private string[] _attachTexts;
 
-        // HUD icin: hepsi hazir (sabit) string; her karede yeni string uretilmez.
-        public int WagonCount => _chain == null ? 0 : _chain.Count - 1;
+        public int WagonCount => _chain == null ? 0 : _chain.WagonCount;
         public int MaxWagons => maxWagons;
         public string Status { get; private set; } = "";
         public bool StatusVisible => Time.time < _statusUntil;
@@ -67,17 +56,7 @@ namespace TSim.Runtime.Train
         private const string MsgNeedTurntable = "Sirayi cevirmek icin doner platforma git";
         private const string MsgTodo = "SplitAfter / Concat henuz yazilmadi";
 
-        private void LateUpdate()
-        {
-            if (!_ready)
-            {
-                if (_train == null) _train = GetComponent<TrainController>();
-                if (_train.Follower == null) return;       // TrainController.Start henuz calismadi
-                Init();
-            }
-            Record();
-            Place();
-        }
+        private void Awake() => _train = GetComponent<TrainController>();   // bir kez, Awake'te
 
         private void Update()
         {
@@ -89,72 +68,90 @@ namespace TSim.Runtime.Train
             if (kb.rKey.wasPressedThisFrame) ReverseWagons();
         }
 
-        // ------------------------------------------------------------ kurulum
+        private void LateUpdate()
+        {
+            if (!_ready)
+            {
+                if (_train.Follower == null) return;   // TrainController.Start henuz calismadi
+                Init();
+            }
+            Record();
+            Place();
+        }
+
+        // ------------------------------------------------------------ kurulum (bir kez)
         private void Init()
         {
             _ready = true;
             var world = _train.World;
             var map = world.Map;
+            int types = wagonTypes == null ? 0 : wagonTypes.Length;
 
-            _chain = new DoublyLinkedList<Car>();
-            _chain.AddLast(new Car { Length = _train.LocoLength });
+            _chain = new TrainChain(_train.LocoLength, couplerGap, maxWagons, types);
 
-            // Iz: 8 km'lik halka tampon. Basta trenin arkasi agdan geriye dogru doldurulur.
+            // Iz: 8 km'lik halka tampon; basta trenin arkasi agdan geriye dogru doldurulur.
             _train.Follower.GetBodyPose(out _lastX, out _lastZ, out _, out _);
             _trail = new TrainTrail(8192, 1f);
             _trail.Reset(0f, _lastX, _lastZ);
             _extender = new TrailExtender(_train.Network, _train.StartEdge, _train.StartDistance, !_train.StartTowardB);
             Extend(-400f);
 
-            // Istasyonlarin peron konumlari
+            // Istasyon peronlari
             int n = 0;
             for (int i = 0; i < map.Nodes.Length; i++) if (map.Nodes[i].Type != "makas") n++;
-            _stationNode = new int[n];
-            _stationX = new float[n];
-            _stationZ = new float[n];
+            _stations = new StationIndex(n);
             for (int i = 0, k = 0; i < map.Nodes.Length; i++)
             {
                 if (map.Nodes[i].Type == "makas") continue;
-                _stationNode[k] = i;
-                if (world.StationSite(i, out int e, out float d)) world.Line(e).Sample(d, out _stationX[k], out _stationZ[k], out _, out _);
-                else { _stationX[k] = map.Nodes[i].X; _stationZ[k] = map.Nodes[i].Z; }
-                k++;
+                float x = map.Nodes[i].X, z = map.Nodes[i].Z;
+                if (world.StationSite(i, out int e, out float d)) world.Line(e).Sample(d, out x, out z, out _, out _);
+                _stations.Set(k++, i, x, z);
             }
 
-            // Vagon havuzu: her tur icin maxWagons model, basta bir kez.
-            int types = wagonTypes == null ? 0 : wagonTypes.Length;
-            _pool = new ArrayStack<Car>[types];
+            // Vagon modelleri: her turden maxWagons tane, basta bir kez; hepsi havuzda (TrainChain'de).
+            _views = new Transform[types * maxWagons];
+            _shown = new bool[_views.Length];
+            _inChain = new bool[_views.Length];
+            _ids = new int[maxWagons];
+            _centers = new float[maxWagons];
+            _lengths = new float[maxWagons];
             _attachTexts = new string[types];
             var holder = new GameObject("Vagonlar").transform;
             for (int t = 0; t < types; t++)
             {
-                _pool[t] = new ArrayStack<Car>(maxWagons);
-                _attachTexts[t] = wagonTypes[t] == null ? "" : wagonTypes[t].DisplayName + " vagonlari baglandi";
                 if (wagonTypes[t] == null || wagonTypes[t].Prefab == null) continue;
-                for (int i = 0; i < maxWagons; i++) _pool[t].Push(MakeCar(t, holder, world.ModelScale));
+                _attachTexts[t] = wagonTypes[t].DisplayName + " vagonlari baglandi";
+                for (int i = 0; i < maxWagons; i++)
+                {
+                    int id = t * maxWagons + i;
+                    _views[id] = MakeView(wagonTypes[t], holder, world.ModelScale, out float length);
+                    _chain.AddToYard(id, t, length);
+                }
             }
 
             // Baslangic istasyonunun yukuyle bir grup vagon
             int start = NearestStation();
             int kind = start < 0 ? -1 : KindFor(map.Nodes[start].Type);
-            if (kind >= 0) AttachCut(kind, cutSize);
+            if (kind >= 0) _chain.Attach(kind, cutSize);
             Place();
         }
 
-        private Car MakeCar(int kind, Transform holder, float scale)
+        // Modeli olustur, uzun eksenini ileri cevir, tabanini raya oturt; boyunu olc.
+        private static Transform MakeView(WagonDefinition def, Transform holder, float scale, out float length)
         {
-            var root = new GameObject(wagonTypes[kind].DisplayName).transform;
+            var root = new GameObject(def.DisplayName).transform;
             root.SetParent(holder, false);
-            var model = Instantiate(wagonTypes[kind].Prefab, root).transform;
+            var model = Instantiate(def.Prefab, root).transform;
             model.localPosition = Vector3.zero;
             model.localRotation = Quaternion.identity;
             model.localScale = Vector3.one * scale;
             Bounds b = LocalBounds(root);
-            if (b.size.x > b.size.z) model.localRotation = Quaternion.Euler(0f, 90f, 0f);   // uzun eksen ileri
+            if (b.size.x > b.size.z) model.localRotation = Quaternion.Euler(0f, 90f, 0f);
             b = LocalBounds(root);
             model.localPosition = new Vector3(-b.center.x, -b.min.y, -b.center.z);
             root.gameObject.SetActive(false);
-            return new Car { Kind = kind, View = root, Length = Mathf.Max(4f, b.size.z) };
+            length = Mathf.Max(4f, b.size.z);
+            return root;
         }
 
         private static Bounds LocalBounds(Transform root)
@@ -162,7 +159,7 @@ namespace TSim.Runtime.Train
             var rs = root.GetComponentsInChildren<Renderer>();
             if (rs.Length == 0) return new Bounds(Vector3.zero, new Vector3(3f, 4f, 14f));
             Bounds all = rs[0].bounds;
-            foreach (var r in rs) all.Encapsulate(r.bounds);
+            for (int i = 1; i < rs.Length; i++) all.Encapsulate(rs[i].bounds);
             Vector3 c = root.InverseTransformPoint(all.center);
             Vector3 s = root.InverseTransformVector(all.size);
             return new Bounds(c, new Vector3(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z)));
@@ -183,62 +180,26 @@ namespace TSim.Runtime.Train
             if (s < 0) { Say(MsgNoStation); return; }
             int kind = KindFor(_train.World.Map.Nodes[s].Type);
             if (kind < 0) { Say(MsgNoCargo); return; }
-            if (WagonCount >= maxWagons) { Say(MsgFull); return; }
-            int before = WagonCount;
-            AttachCut(kind, Mathf.Min(cutSize, maxWagons - WagonCount));
-            Say(WagonCount > before ? _attachTexts[kind] : MsgTodo);
-        }
-
-        // Havuzdan 'count' vagonluk bir grup kur ve trenin sonuna ekle (Concat).
-        private void AttachCut(int kind, int count)
-        {
-            var cut = new DoublyLinkedList<Car>();
-            for (int i = 0; i < count && _pool[kind].TryPop(out Car car); i++)
-            {
-                car.View.gameObject.SetActive(true);
-                cut.AddLast(car);
-            }
-            _chain.Concat(cut);
-            // Concat henuz yazilmadiysa vagonlar grupta kalir: havuza geri koy.
-            for (var n = cut.First; n != null; n = n.Next) Release(n.Value);
+            if (_chain.WagonCount >= maxWagons) { Say(MsgFull); return; }
+            Say(_chain.Attach(kind, cutSize) > 0 ? _attachTexts[kind] : MsgTodo);
         }
 
         private void Detach(bool all)
         {
             if (!Stopped()) return;
-            if (WagonCount == 0) { Say(MsgEmpty); return; }
+            if (_chain.WagonCount == 0) { Say(MsgEmpty); return; }
             if (NearestStation() < 0) { Say(MsgNoStation); return; }
-            var from = all ? _chain.First : _chain.Last.Prev;
-            var dropped = _chain.SplitAfter(from);
-            if (dropped == null) { Say(MsgTodo); return; }
-            for (var n = dropped.First; n != null; n = n.Next) Release(n.Value);
-            Say(all ? MsgDetachAll : MsgDetachOne);
+            int n = all ? _chain.DetachAll() : _chain.DetachLast();
+            Say(n < 0 ? MsgTodo : all ? MsgDetachAll : MsgDetachOne);
         }
 
-        // Doner platform: vagonlari lokomotiften ayir, ters cevir, geri bagla.
         private void ReverseWagons()
         {
             if (!Stopped()) return;
-            if (WagonCount < 2) { Say(MsgEmpty); return; }
+            if (_chain.WagonCount < 2) { Say(MsgEmpty); return; }
             int s = NearestStation();
             if (s < 0 || _train.World.Map.Nodes[s].Type != "doner") { Say(MsgNeedTurntable); return; }
-            var wagons = _chain.SplitAfter(_chain.First);
-            if (wagons == null) { Say(MsgTodo); return; }
-            wagons.Reverse();
-            _chain.Concat(wagons);
-            if (wagons.Count > 0)                                    // Concat henuz yazilmadiysa
-            {
-                for (var n = wagons.First; n != null; n = n.Next) Release(n.Value);
-                Say(MsgTodo);
-                return;
-            }
-            Say(MsgReversed);
-        }
-
-        private void Release(Car car)
-        {
-            car.View.gameObject.SetActive(false);
-            _pool[car.Kind].Push(car);
+            Say(_chain.ReverseWagons() ? MsgReversed : MsgTodo);
         }
 
         private void Say(string text)
@@ -250,20 +211,13 @@ namespace TSim.Runtime.Train
         private int NearestStation()
         {
             _train.Follower.GetBodyPose(out float x, out float z, out _, out _);
-            int best = -1;
-            float bestD = StationRadius * StationRadius;
-            for (int i = 0; i < _stationNode.Length; i++)
-            {
-                float dx = _stationX[i] - x, dz = _stationZ[i] - z;
-                float d = dx * dx + dz * dz;
-                if (d < bestD) { bestD = d; best = _stationNode[i]; }
-            }
-            return best;
+            return _stations.Nearest(x, z, stationRadius);
         }
 
+        // Istasyon turune gore yuklenecek vagon turu (asset'teki loadsAt listesinden).
         private int KindFor(string nodeType)
         {
-            for (int t = 0; t < _pool.Length; t++)
+            for (int t = 0; t < wagonTypes.Length; t++)
                 if (wagonTypes[t] != null && wagonTypes[t].Prefab != null && wagonTypes[t].LoadsAt(nodeType)) return t;
             return -1;
         }
@@ -292,32 +246,32 @@ namespace TSim.Runtime.Train
             }
         }
 
-        private float TrainLength()
-        {
-            float len = 0f;
-            for (var n = _chain.First; n != null; n = n.Next) len += n.Value.Length + couplerGap;
-            return len;
-        }
-
         private void Place()
         {
-            Extend(_odo - TrainLength() - 30f);
-            var loco = _chain.First;
-            if (loco == null) return;
-            float cursor = _odo - loco.Value.Length * 0.5f;
-            for (var n = loco.Next; n != null; n = n.Next)
+            Extend(_odo - _chain.Length() - 30f);
+            int count = _chain.Layout(_odo, _ids, _centers, _lengths);
+
+            for (int i = 0; i < _inChain.Length; i++) _inChain[i] = false;
+            for (int i = 0; i < count; i++)
             {
-                var car = n.Value;
-                cursor -= couplerGap;
-                float center = cursor - car.Length * 0.5f;
-                cursor -= car.Length;
-                float half = car.Length * 0.36f;                     // bojiler govde ortasindan bu kadar
-                _trail.Sample(center + half, out float fx, out float fz);
-                _trail.Sample(center - half, out float rx, out float rz);
+                int id = _ids[i];
+                _inChain[id] = true;
+                float half = _lengths[i] * 0.36f;                   // bojiler govde ortasindan bu kadar
+                _trail.Sample(_centers[i] + half, out float fx, out float fz);
+                _trail.Sample(_centers[i] - half, out float rx, out float rz);
                 var dir = new Vector3(fx - rx, 0f, fz - rz);
                 var pos = new Vector3((fx + rx) * 0.5f, 0f, (fz + rz) * 0.5f);
-                if (dir.sqrMagnitude > 1e-6f) car.View.SetPositionAndRotation(pos, Quaternion.LookRotation(dir));
-                else car.View.position = pos;
+                var view = _views[id];
+                if (dir.sqrMagnitude > 1e-6f) view.SetPositionAndRotation(pos, Quaternion.LookRotation(dir));
+                else view.position = pos;
+            }
+
+            // Trene girenleri goster, cikanlari gizle (sadece degisince SetActive).
+            for (int i = 0; i < _views.Length; i++)
+            {
+                if (_views[i] == null || _shown[i] == _inChain[i]) continue;
+                _shown[i] = _inChain[i];
+                _views[i].gameObject.SetActive(_inChain[i]);
             }
         }
     }
