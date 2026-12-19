@@ -33,6 +33,19 @@ namespace TSim.Tests
         }
 
         [Test]
+        public void StopOnCurve_ThenReverse_BacksOntoOldLine()
+        {
+            var f = new RouteFollower(Cross(), 0, 960f, true, 30f, 2f, 3f, 0.1f);   // virajın hemen önü
+            f.ToggleChoice(1);                                                     // sağa (doğu)
+            for (int i = 0; i < 200 && !f.OnCurve; i++) f.Drive(true, false, 0.05f);
+            Assert.IsTrue(f.OnCurve, "viraja girmeli");
+            for (int i = 0; i < 600; i++) f.Drive(false, true, 0.05f);             // dur, geri git
+            Assert.IsFalse(f.OnCurve, "virajdan geri çıkmalı");
+            Assert.AreEqual(0, f.Edge);                                            // eski hat
+            Assert.AreEqual(0, f.NodeAhead);                                       // güneye gidiyor
+        }
+
+        [Test]
         public void NoChoice_GoesStraight()
         {
             var f = StartSouth(Cross());

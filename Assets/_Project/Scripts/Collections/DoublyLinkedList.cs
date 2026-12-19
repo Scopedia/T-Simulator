@@ -7,7 +7,7 @@ namespace TSim.Collections
     // bagli listede sadece birkac Prev/Next baglantisini degistirmek yeter: O(1).
     //
     // AddFirst O(1) | AddLast O(1) | InsertAfter O(1) | Remove(dugum) O(1) | Count O(1)
-    // SplitAfter O(k) | Concat O(m) | Reverse O(n)   (k, m: tasinan dugum sayisi)
+    // SplitAfter O(k) | Concat O(m) | Reverse O(n) | MergeSort O(n log n)   (k, m: tasinan dugum sayisi)
     public sealed class DoublyLinkedList<T>
     {
         public sealed class Node
@@ -164,6 +164,68 @@ namespace TSim.Collections
             var t = _head;
             _head =_tail;
             _tail = t; 
+        }
+
+        // bağlı listede Merge Sort
+        // Vagonları otomatik dizme (sunumda "Shunting yard: Auto-Arrange"). Dizideki Merge Sort'tan farkı:
+        // hiçbir şey kopyalanmaz, ek dizi yok; sadece düğümlerin Next bağlantıları yeniden kurulur.
+        // O(n log n) | kararlı | O(log n) yığın (özyineleme) | ek bellek yok
+        //
+        // Önce sadece Next'lerle sıralanır (tek yönlü liste gibi), en sonda Prev'ler ve _tail tek geçişte düzeltilir.
+        public void MergeSort(System.Comparison<T> cmp)
+        {
+            if (_count < 2) return;
+            _head = SortChain(_head, cmp);
+            Node prev = null;
+            for (var n = _head; n != null; n = n.Next)
+            {
+                n.Prev = prev;
+                prev = n;
+            }
+            _tail = prev;
+        }
+
+        // 'head' ile başlayan zinciri sırala, yeni başını döndür.
+        private static Node SortChain(Node head, System.Comparison<T> cmp)
+        {
+            if (head == null || head.Next == null) return head;   // 0 ya da 1 düğüm: zaten sıralı
+
+            // Ortayı bul: yavaş bir adım, hızlı iki adım gider; hızlı sona varınca yavaş ortadadır.
+            Node slow = head, fast = head.Next;
+            while (fast != null && fast.Next != null)
+            {
+                slow = slow.Next;
+                fast = fast.Next.Next;
+            }
+            Node right = slow.Next;
+            slow.Next = null;                                      // zinciri ikiye kes
+
+            return MergeChains(SortChain(head, cmp), SortChain(right, cmp), cmp);
+        }
+
+        // İki sıralı zinciri (a ve b, ikisi de boş değil) tek sıralı zincir yap, başını döndür.
+        private static Node MergeChains(Node a, Node b, System.Comparison<T> cmp)
+        {
+            Node head;
+            // Baş: küçük olan. KARARLILIK: eşitse a'yı (soldakini) al.
+            if (cmp(b.Value, a.Value) < 0) { head = b; b = b.Next; }
+            else { head = a; a = a.Next; }
+            Node tail = head;                                      // yeni zincirin şimdilik sonu
+
+            while(a!= null&& b != null)
+            {
+                if (cmp(b.Value,a.Value) < 0) {
+                    tail.Next = b;
+                    b=b.Next;
+                }
+                else { tail.Next = a;
+                       a = a.Next;
+                }
+                tail = tail.Next;
+            }
+            tail.Next = a != null ? a : b;
+            
+            return head;
         }
 
         // Basa gore sirayla degerleri diziye yazar (testler ve hata ayiklama icin). O(n)

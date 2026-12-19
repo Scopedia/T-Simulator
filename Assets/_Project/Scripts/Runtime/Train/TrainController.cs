@@ -23,11 +23,22 @@ namespace TSim.Runtime.Train
         // GPS
         private RoutePlanner _planner;
         private int[] _route;                 // hedefe giden hatlar, onumuzdeki dugumden itibaren
+        private int[] _arcs;                  // GPS'in yönlü rotası (yaylar)
+        private int _plannedArc = -1;
+        private const float ReversePenalty = 800f;   // GPS: geri manevranın bedeli (m); gerekmedikçe önermesin
+        private const float ShuntLength = 300f;      // GPS: makası geçip geri gelmek için yol (m), sadece vagonsuz
+        private float _routePenalty;
+        private int _plannedWagons = -1;
+
+        // Geldiğimiz hatlar (yığın): vagonlu geri giderken tren geldiği hattan döner, vagonlar ayrılmaz.
+        private readonly TSim.Collections.ArrayStack<int> _history = new TSim.Collections.ArrayStack<int>(64);
+        private int _lastEdge = -1;
+        private TrainConsist _consist;
         private int _routeCount = -1;         // -1: rota yok
         private float _routeLength;           // onumuzdeki dugumden hedefe (m)
         private int[] _destinations;          // secilebilir hedefler (makaslar haric)
         private int _destIndex = -1;          // -1: hedef yok
-        private int _plannedFrom = -1, _plannedEdge = -1;
+        private int _plannedFrom = -1;
 
         public RouteFollower Follower => _follower;
         public LocomotiveDefinition Locomotive => locomotive;
@@ -36,14 +47,25 @@ namespace TSim.Runtime.Train
         public int Destination => _destIndex < 0 ? -1 : _destinations[_destIndex];
         public bool HasRoute => Destination >= 0 && _routeCount >= 0;
         /// <summary>Hedefe kalan mesafe (m): bu hattin kalani + onumuzdeki dugumden hedefe.</summary>
-        public float RemainingToDestination => _follower.RemainingOnPath + _routeLength;
+        public float RemainingToDestination => _follower.DistanceToNodeAhead + _routeLength;
+        /// <summary>Hedefe geri dönerek gitmek belirgin şekilde kısa: HUD "geri dön (S)" der.</summary>
+        public bool ShouldTurnBack { get; private set; }
 
         // Harita icin rota: her yeniden hesapta RouteVersion artar; harita sadece o zaman yeniden cizer.
         public int RouteVersion { get; private set; }
         public int RouteCount => _routeCount;
         public int RouteEdge(int i) => _route[i];
-        public int CurrentEdge => _follower.Edge;
+        public int CurrentEdge => _follower.PathEdge;   // harita için: virajdaysa girilen hat
         public WorldBuilder World => world;
+        public RoutePlanner Planner => _planner;
+
+        /// <summary>GPS hedefini bir istasyona ayarla (iş alınınca). -1: hedefi kaldır.</summary>
+        public void SetDestination(int node)
+        {
+            _destIndex = -1;
+            for (int i = 0; i < _destinations.Length; i++) if (_destinations[i] == node) _destIndex = i;
+            _plannedFrom = -1;                                // yeniden hesapla
+        }
 
         // Vagonlar (TrainConsist) icin: ag, baslangic yeri ve lokomotif boyu.
         public RailNetwork Network => _net;
@@ -73,7 +95,10 @@ namespace TSim.Runtime.Train
                 net.SetEdge(e, edge.A, edge.B, world.Line(e), edge.Speed / 3.6f, usable[e]);
             }
             _planner = new RoutePlanner(net.Graph, usable);
-            _route = new int[map.Nodes.Length];
+            net.BuildTurns(RouteFollower.MaxTurnAngle);     // GPS için: her makasta hangi hatlara girilebilir
+            _route = new int[net.ArcCount * 2];
+            _arcs = new int[net.ArcCount * 2];           // makas manevraları rotayı uzatabilir
+            _consist = GetComponent<TrainConsist>();
 
             int stations = 0;
             for (int i = 0; i < map.Nodes.Length; i++) if (map.Nodes[i].Type != "makas") stations++;
@@ -103,6 +128,7 @@ namespace TSim.Runtime.Train
                 if (kb.dKey.wasPressedThisFrame) _follower.ToggleChoice(1);
                 if (kb.gKey.wasPressedThisFrame) NextDestination();
             }
+            TrackHistory();
             _follower.Drive(kb != null && kb.wKey.isPressed, kb != null && kb.sKey.isPressed, Time.deltaTime);
             UpdateRoute();
             ApplyPose(false);
@@ -121,21 +147,65 @@ namespace TSim.Runtime.Train
         // Hesap, onumuzdeki dugumden hedefe; uzerinde gidilen hat haric (geri donmesin).
         private void UpdateRoute()
         {
-            int from = _follower.NodeAhead;
-            int edge = _follower.Edge;
-            if (from == _plannedFrom && edge == _plannedEdge) return;
-            _plannedFrom = from;
-            _plannedEdge = edge;
+            int arc = RailNetwork.Arc(_follower.PathEdge, _follower.PathTowardB);
+            int wagons = _consist != null ? _consist.WagonCount : 0;
+            if (arc == _plannedArc && wagons == _plannedWagons && _plannedFrom >= 0) return;
+            _plannedArc = arc;
+            _plannedWagons = wagons;
+            _plannedFrom = 0;
             RouteVersion++;
+            ShouldTurnBack = false;
+            _follower.PreferredEdge = -1;
 
-            if (Destination < 0 || !_planner.ShortestPath(from, Destination, _route, out _routeCount, out _routeLength, edge))
+            float toEnd = _follower.DistanceToNodeAhead;
+            // Vagonlar lokomotifin izinden gider: vagonluyken geri manevra sadece geldiğimiz yoldan olur,
+            // makası geçip geri gelme (shunt) yapılamaz. O yüzden vagonluyken shunt kapalı, geri manevra pahalı.
+            bool light = _consist == null || _consist.WagonCount == 0;
+            float penalty = light ? ReversePenalty : ReversePenalty * 4f;
+            float shunt = light ? ShuntLength : 1e7f;
+            _routePenalty = penalty;
+            if (Destination < 0 || !_planner.ShortestArcPath(_net, arc, toEnd, Destination, _arcs, out int n, out float len, penalty, shunt))
             {
                 _routeCount = -1;
                 _routeLength = 0f;
-                _follower.PreferredEdge = -1;
                 return;
             }
-            _follower.PreferredEdge = _routeCount > 0 ? _route[0] : -1;
+            _routeCount = n;
+            int reversals = 0;
+            for (int i = 0; i < n; i++)
+            {
+                _route[i] = RailNetwork.ArcEdge(_arcs[i]);                             // harita için hatlar
+                int prev = i == 0 ? arc : _arcs[i - 1];
+                if (_arcs[i] == RailNetwork.Reverse(prev)) reversals++;
+            }
+            _routeLength = len - toEnd - reversals * _routePenalty;                  // ekranda bedel görünmesin
+            if (n == 0) return;
+            if (_arcs[0] == RailNetwork.Reverse(arc)) ShouldTurnBack = true;         // önce dur, geri git
+            else _follower.PreferredEdge = RailNetwork.ArcEdge(_arcs[0]);
+        }
+
+        // Geri manevra: vagon varken tren geldiği hattan geri döner (vagonlar lokomotifin izinde durur).
+        // Geldiğimiz hatlar bir yığında: ileri giderken yeni hatta geçince eskisi Push, geri giderken Pop.
+        private void TrackHistory()
+        {
+            int e = _follower.Edge;
+            if (e != _lastEdge)
+            {
+                if (_lastEdge >= 0)
+                {
+                    if (_follower.NoseFirst) _history.Push(_lastEdge);
+                    else if (_history.TryPop(out int top) && top != e)
+                        while (_history.TryPop(out _)) { }                  // başka yola saptık: geçmiş geçersiz
+                }
+                _lastEdge = e;
+            }
+            int forced = -1;
+            if (!_follower.NoseFirst && _consist != null && _consist.WagonCount > 0 && _history.TryPop(out int back))
+            {
+                forced = back;
+                _history.Push(back);                                        // sadece baktık, geri koy
+            }
+            _follower.ForcedEdge = forced;
         }
 
         private void ApplyPose(bool snap)

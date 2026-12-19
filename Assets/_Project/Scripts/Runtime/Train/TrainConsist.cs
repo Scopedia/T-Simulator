@@ -9,6 +9,7 @@ namespace TSim.Runtime.Train
     /// TrainChain (vagon dizisi), TrainTrail (lokomotifin izi), StationIndex (en yakin istasyon).
     /// Bu bilesen sadece tuslari okur, sonucu modellere uygular.
     ///   E: bagla (Concat) · Q: son vagonu birak · Shift+Q: hepsini birak (SplitAfter) · R: doner platformda ters cevir
+    ///   İş panosu varsa E önce o istasyonda alınmış işin vagonlarını bağlar, Q önce teslimat yapar.
     /// Update / LateUpdate'te bellek ayirmaz; vagon modelleri basta bir kez olusturulur.
     /// Vagonlar LateUpdate'te cizilir (sunum sayfa 9): lokomotif Update'te ilerledikten sonra.
     /// </summary>
@@ -25,6 +26,7 @@ namespace TSim.Runtime.Train
         private const float MessageSeconds = 4f;
 
         private TrainController _train;
+        private MarketController _market;      // iş panosu (varsa): E/Q önce işlere bakar
         private TrainChain _chain;
         private TrainTrail _trail;
         private TrailExtender _extender;
@@ -56,7 +58,27 @@ namespace TSim.Runtime.Train
         private const string MsgNeedTurntable = "Sirayi cevirmek icin doner platforma git";
         private const string MsgTodo = "SplitAfter / Concat henuz yazilmadi";
 
-        private void Awake() => _train = GetComponent<TrainController>();   // bir kez, Awake'te
+        private void Awake()   // GetComponent bir kez, Awake'te
+        {
+            _train = GetComponent<TrainController>();
+            _market = GetComponent<MarketController>();
+        }
+
+        // ------------------------------------------------------------ iş panosu için (MarketController)
+        public bool Ready => _ready;
+        public int FreeSlots => _chain == null ? 0 : maxWagons - _chain.WagonCount;
+        public bool IsStopped => _train.Follower != null && _train.Follower.Speed <= StopSpeed;
+        public int StationHere() => _ready ? NearestStation() : -1;
+        public int KindOf(WagonDefinition def)
+        {
+            for (int t = 0; t < wagonTypes.Length; t++) if (wagonTypes[t] == def) return t;
+            return -1;
+        }
+        public int AttachJob(int kind, int count, int jobId) => _chain.Attach(kind, count, jobId);
+        public int DeliverJob(int jobId) => _chain.DeliverJob(jobId);
+        public int CountJob(int jobId) => _chain.CountJob(jobId);
+        public TrainChain Chain => _chain;
+        public void Tell(string text) => Say(text);
 
         private void Update()
         {
@@ -132,7 +154,7 @@ namespace TSim.Runtime.Train
             // Baslangic istasyonunun yukuyle bir grup vagon
             int start = NearestStation();
             int kind = start < 0 ? -1 : KindFor(map.Nodes[start].Type);
-            if (kind >= 0) _chain.Attach(kind, cutSize);
+            if (kind >= 0 && _market == null) _chain.Attach(kind, cutSize);   // iş panosu varsa tren boş başlar
             Place();
         }
 
@@ -178,6 +200,8 @@ namespace TSim.Runtime.Train
             if (!Stopped()) return;
             int s = NearestStation();
             if (s < 0) { Say(MsgNoStation); return; }
+            if (_market != null && _market.TryLoadJobs(s)) return;      // bu istasyonda alınmış iş varsa onun vagonları
+            if (_market != null && _market.PendingLoad(out string where)) { Say(where); return; }   // iş başka istasyonda
             int kind = KindFor(_train.World.Map.Nodes[s].Type);
             if (kind < 0) { Say(MsgNoCargo); return; }
             if (_chain.WagonCount >= maxWagons) { Say(MsgFull); return; }
@@ -188,7 +212,9 @@ namespace TSim.Runtime.Train
         {
             if (!Stopped()) return;
             if (_chain.WagonCount == 0) { Say(MsgEmpty); return; }
-            if (NearestStation() < 0) { Say(MsgNoStation); return; }
+            int here = NearestStation();
+            if (here < 0) { Say(MsgNoStation); return; }
+            if (_market != null && _market.TryDeliver(here)) return;    // bu istasyona teslim edilecek iş varsa
             int n = all ? _chain.DetachAll() : _chain.DetachLast();
             Say(n < 0 ? MsgTodo : all ? MsgDetachAll : MsgDetachOne);
         }

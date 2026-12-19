@@ -24,6 +24,7 @@ namespace TSim.Runtime.UI
         private const string NoDestText = "Hedef yok  (G ile sec)";
         private const string NoRouteText = "Rota yok: geri donmen gerek";
         private const string FarText = "100+ km";
+        private const string TurnBackText = "Kisa yol arkada: dur ve geri git (S)";
         private static readonly string[] SwitchTexts = { "Makas: SOL  (A / D)", "Makas: DUZ  (A / D)", "Makas: SAG  (A / D)" };
         private static readonly string[] GearTexts = { "GERI", "ILERI" };
 
@@ -108,11 +109,11 @@ namespace TSim.Runtime.UI
                     _lastDest = dest;
                     _dest.text = dest < 0 ? NoDestText : _destTexts[dest];
                 }
-                int tenths = dest < 0 ? -1 : !train.HasRoute ? -3 : Mathf.Min(1000, Mathf.RoundToInt(train.RemainingToDestination / 100f));
+                int tenths = dest < 0 ? -1 : !train.HasRoute ? -3 : train.ShouldTurnBack ? -4 : Mathf.Min(1000, Mathf.RoundToInt(train.RemainingToDestination / 100f));
                 if (tenths != _lastTenths)
                 {
                     _lastTenths = tenths;
-                    _km.text = tenths == -1 ? "" : tenths == -3 ? NoRouteText : tenths >= 1000 ? FarText : _kmTexts[tenths];
+                    _km.text = tenths == -1 ? "" : tenths == -3 ? NoRouteText : tenths == -4 ? TurnBackText : tenths >= 1000 ? FarText : _kmTexts[tenths];
                 }
             }
 

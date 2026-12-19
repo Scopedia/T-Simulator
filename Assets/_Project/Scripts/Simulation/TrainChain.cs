@@ -10,6 +10,8 @@ namespace TSim.Simulation
     ///   DetachLast    : en arkadaki vagonu ayir                                    -> SplitAfter O(1)
     ///   DetachAll     : butun vagonlari ayir                                       -> SplitAfter O(n)
     ///   ReverseWagons : doner platform; vagon sirasi ters                          -> SplitAfter + Reverse + Concat O(n)
+    ///   DeliverJob    : bir işin vagonlarını trenin neresinde olurlarsa olsunlar çıkar -> Remove O(1) / vagon
+    ///   AutoArrange   : vagonları SortKey'e göre diz (bağlı listede Merge Sort)       -> O(n log n)
     ///   Layout        : her vagonun iz uzerindeki yeri (lokomotiften geriye)       -> O(n), bellek ayirmaz
     ///
     /// Bos vagonlar her tur icin bir yigin (ArrayStack) havuzunda bekler: baglaninca havuzdan cikar,
@@ -22,6 +24,8 @@ namespace TSim.Simulation
             public readonly int Id;        // gorunum (model) numarasi; -1 lokomotif
             public readonly int Kind;      // vagon turu; -1 lokomotif
             public readonly float Length;  // m
+            public int JobId = -1;         // hangi işin yükü; -1: işsiz (serbest bağlanan vagon)
+            public float SortKey;          // otomatik dizmede sıralama anahtarı (örneğin varışa kalan km)
             public Car(int id, int kind, float length) { Id = id; Kind = kind; Length = length; }
         }
 
@@ -50,11 +54,15 @@ namespace TSim.Simulation
         /// 'kind' turunden en fazla 'count' vagonu trenin sonuna bagla. Baglanan sayiyi dondurur.
         /// Grup her seferinde ayni _cut listesinde kurulur; Concat onu bosaltir. O(count)
         /// </summary>
-        public int Attach(int kind, int count)
+        public int Attach(int kind, int count, int jobId = -1)
         {
             if (kind < 0 || kind >= _yard.Length) return 0;
             if (count > MaxWagons - WagonCount) count = MaxWagons - WagonCount;
-            for (int i = 0; i < count && _yard[kind].TryPop(out Car car); i++) _cut.AddLast(car);
+            for (int i = 0; i < count && _yard[kind].TryPop(out Car car); i++)
+            {
+                car.JobId = jobId;
+                _cut.AddLast(car);
+            }
             int added = _cut.Count;
             _chain.Concat(_cut);
             if (_cut.Count > 0) { ReturnAll(_cut); return 0; }   // Concat calismadiysa vagonlar havuza
@@ -88,6 +96,60 @@ namespace TSim.Simulation
             return true;
         }
 
+        /// <summary>
+        /// Teslimat: 'jobId' işinin vagonlarını trenden çıkarıp havuza koy. Vagonlar trenin ortasında da
+        /// olabilir; bağlı listede ortadan çıkarmak O(1) (dizide arkadakileri kaydırmak gerekirdi).
+        /// Çıkarılan vagon sayısını döndürür. O(n)
+        /// </summary>
+        public int DeliverJob(int jobId)
+        {
+            int n = 0;
+            var node = _chain.First.Next;
+            while (node != null)
+            {
+                var next = node.Next;                              // Remove'dan önce sıradakini sakla
+                if (node.Value.JobId == jobId)
+                {
+                    var car = node.Value;
+                    _chain.Remove(node);
+                    car.JobId = -1;
+                    _yard[car.Kind].Push(car);
+                    n++;
+                }
+                node = next;
+            }
+            return n;
+        }
+
+        /// <summary>Bu işin kaç vagonu trende? O(n)</summary>
+        public int CountJob(int jobId)
+        {
+            int n = 0;
+            for (var node = _chain.First.Next; node != null; node = node.Next) if (node.Value.JobId == jobId) n++;
+            return n;
+        }
+
+        /// <summary>Lokomotiften sonraki ilk vagon (SortKey doldurmak gibi işler için). Vagon yoksa null.</summary>
+        public DoublyLinkedList<Car>.Node FirstWagon => _chain.First.Next;
+
+        private static readonly System.Comparison<Car> BySortKeyDesc = (a, b) => b.SortKey.CompareTo(a.SortKey);
+
+        /// <summary>
+        /// Otomatik dizme (manevra sahası): vagonları lokomotiften ayır, SortKey'i büyükten küçüğe
+        /// bağlı listede Merge Sort ile diz, geri bağla. Kopyalama yok, düğümler yeniden bağlanır.
+        /// SortKey = varışa kalan km verilirse en yakın varışlı vagonlar en arkada olur: ilk önce onlar bırakılır.
+        /// </summary>
+        public bool AutoArrange()
+        {
+            if (WagonCount < 2) return false;
+            var wagons = _chain.SplitAfter(_chain.First);
+            if (wagons == null) return false;
+            wagons.MergeSort(BySortKeyDesc);
+            _chain.Concat(wagons);
+            if (wagons.Count > 0) { ReturnAll(wagons); return false; }
+            return true;
+        }
+
         // Listedeki vagonlari bastan cikarip havuza geri koy.
         private void ReturnAll(DoublyLinkedList<Car> list)
         {
@@ -95,6 +157,7 @@ namespace TSim.Simulation
             {
                 var car = list.First.Value;
                 list.Remove(list.First);
+                car.JobId = -1;
                 _yard[car.Kind].Push(car);
             }
         }

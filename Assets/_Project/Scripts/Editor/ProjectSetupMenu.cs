@@ -39,6 +39,7 @@ namespace TSim.Editor
             foreach (var name in new[] { "Vagon_Komur", "Vagon_Konteyner", "Vagon_Tanker", "Vagon_Yolcu" })
                 WagonVariant(basePrefab, name);
             Wagons();
+            Cargos();
 
             // Sahnedeki trene dizel lokomotifi ver.
             var train = Object.FindAnyObjectByType<TrainController>();
@@ -119,6 +120,48 @@ namespace TSim.Editor
                 Wagon("Vagon_Konteyner", "Konteyner", 55, "liman"),
                 Wagon("Vagon_Tanker", "Tanker", 60, "depo", "doner"),
             };
+        }
+
+        /// <summary>
+        /// Yük tanımları (SO): hangi vagonla taşındığı, nerede yüklenip nereye teslim edildiği.
+        /// Var olanlara dokunmaz.
+        /// </summary>
+        public static CargoDefinition[] Cargos()
+        {
+            Folder(Root + "Data/Cargo");
+            var w = Wagons();   // 0 Yolcu, 1 Komur, 2 Konteyner, 3 Tanker
+            return new[]
+            {
+                Cargo("Passengers", w[0], 40f, 3f, new[] { "sehir", "istasyon" }, new[] { "sehir", "istasyon", "liman" }),
+                Cargo("Coal", w[1], 60f, 4f, new[] { "maden" }, new[] { "liman", "depo", "sehir" }),
+                Cargo("Containers", w[2], 30f, 6f, new[] { "liman" }, new[] { "sehir", "depo" }),
+                Cargo("Fuel", w[3], 50f, 5f, new[] { "depo", "doner" }, new[] { "sehir", "maden", "istasyon" }),
+            };
+        }
+
+        private static CargoDefinition Cargo(string name, WagonDefinition wagon, float tons, float payPerKm,
+                                              string[] producedAt, string[] acceptedAt)
+        {
+            string path = Root + "Data/Cargo/" + name + ".asset";
+            var def = AssetDatabase.LoadAssetAtPath<CargoDefinition>(path);
+            if (def != null) return def;
+            def = ScriptableObject.CreateInstance<CargoDefinition>();
+            AssetDatabase.CreateAsset(def, path);
+            var so = new SerializedObject(def);
+            so.FindProperty("displayName").stringValue = name;
+            so.FindProperty("wagon").objectReferenceValue = wagon;
+            so.FindProperty("tonsPerWagon").floatValue = tons;
+            so.FindProperty("payPerKm").floatValue = payPerKm;
+            SetStrings(so.FindProperty("producedAt"), producedAt);
+            SetStrings(so.FindProperty("acceptedAt"), acceptedAt);
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return def;
+        }
+
+        private static void SetStrings(SerializedProperty arr, string[] values)
+        {
+            arr.arraySize = values.Length;
+            for (int i = 0; i < values.Length; i++) arr.GetArrayElementAtIndex(i).stringValue = values[i];
         }
 
         private static WagonDefinition Wagon(string model, string display, int payPerKm, params string[] loadsAt)
