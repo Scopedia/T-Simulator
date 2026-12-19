@@ -561,6 +561,7 @@ GameObject:
   - component: {fileID: 2023946036}
   - component: {fileID: 2023946035}
   - component: {fileID: 2023946037}
+  - component: {fileID: 2023946038}
   m_Layer: 0
   m_Name: Gosterge
   m_TagString: Untagged
@@ -611,6 +612,19 @@ MonoBehaviour:
   m_EditorClassIdentifier: TSim.Runtime::TSim.Runtime.UI.MapView
   train: {fileID: 2047082355}
   miniRange: 3000
+--- !u!114 &2023946038
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2023946034}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3db05f4243dc23f4c8101e7979d04dea, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TSim.Runtime::TSim.Runtime.UI.MarketView
+  market: {fileID: 2047082358}
 --- !u!1 &2047082354
 GameObject:
   m_ObjectHideFlags: 0
@@ -622,6 +636,7 @@ GameObject:
   - component: {fileID: 2047082356}
   - component: {fileID: 2047082355}
   - component: {fileID: 2047082357}
+  - component: {fileID: 2047082358}
   m_Layer: 0
   m_Name: Tren
   m_TagString: Untagged
@@ -679,6 +694,27 @@ MonoBehaviour:
   maxWagons: 12
   cutSize: 3
   couplerGap: 1.2
+  stationRadius: 170
+--- !u!114 &2047082358
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2047082354}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 728ac8df0ca026343b94e30e1edff1ed, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TSim.Runtime::TSim.Runtime.Train.MarketController
+  cargos:
+  - {fileID: 11400000, guid: 54a5509377636944e8d70a9e8ccbe661, type: 2}
+  - {fileID: 11400000, guid: 3bbf2d98982fb7548bd09842d572ca8e, type: 2}
+  - {fileID: 11400000, guid: 150700175badd1b428d72fb45e724846, type: 2}
+  - {fileID: 11400000, guid: 58e3823fa4068ad4f9d316f597132a74, type: 2}
+  jobsPerStation: 4
+  leaderboardSize: 10000
+  playerName: You
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

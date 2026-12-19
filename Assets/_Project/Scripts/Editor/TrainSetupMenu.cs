@@ -45,6 +45,17 @@ namespace TSim.Editor
             cso.ApplyModifiedProperties();
             AssetDatabase.SaveAssets();
 
+            // İş panosu: trene bağlı, yük tanımları (SO) ile.
+            var market = train.GetComponent<MarketController>();
+            if (market == null) market = Undo.AddComponent<MarketController>(train.gameObject);
+            var cargos = ProjectSetupMenu.Cargos();
+            var kso = new SerializedObject(market);
+            var list = kso.FindProperty("cargos");
+            list.arraySize = cargos.Length;
+            for (int i = 0; i < cargos.Length; i++) list.GetArrayElementAtIndex(i).objectReferenceValue = cargos[i];
+            kso.ApplyModifiedProperties();
+            AssetDatabase.SaveAssets();
+
             // Gosterge (HUD): trene ve gunes saatine bagla.
             var hud = Object.FindAnyObjectByType<HudView>();
             if (hud == null)
@@ -65,6 +76,13 @@ namespace TSim.Editor
             mso.FindProperty("train").objectReferenceValue = train;
             mso.ApplyModifiedProperties();
 
+            // İş panosu ekranı (J): aynı nesnede.
+            var marketView = hud.GetComponent<MarketView>();
+            if (marketView == null) marketView = Undo.AddComponent<MarketView>(hud.gameObject);
+            var vso = new SerializedObject(marketView);
+            vso.FindProperty("market").objectReferenceValue = market;
+            vso.ApplyModifiedProperties();
+
             var cam = Camera.main;
             if (cam != null)
             {
@@ -77,7 +95,7 @@ namespace TSim.Editor
 
             EditorSceneManager.MarkSceneDirty(train.gameObject.scene);
             Selection.activeGameObject = train.gameObject;
-            Debug.Log("T-Sim: Tren hazir. Play'e bas; W ileri, S fren/geri, A/D makas, G hedef, M harita, E vagon bagla, Q birak, R ters cevir (doner platform), sag tik + fare kamera.");
+            Debug.Log("T-Sim: Tren hazir. Play'e bas; W ileri, S fren/geri, A/D makas, G hedef, M harita, E vagon bagla, Q birak/teslim, R ters cevir (doner platform), J is panosu, L otomatik yukle, O otomatik diz, sag tik + fare kamera.");
         }
     }
 }

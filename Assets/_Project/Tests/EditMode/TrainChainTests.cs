@@ -95,5 +95,37 @@ namespace TSim.Tests
             Assert.AreEqual(7, s.Nearest(90f, 0f, 50f));
             Assert.AreEqual(-1, s.Nearest(50f, 200f, 50f));
         }
+
+        [Test]
+        public void DeliverJob_RemovesOnlyThatJobFromAnywhere()
+        {
+            var c = Chain();
+            c.Attach(0, 1, 7);                                 // iş 7
+            c.Attach(1, 2, 9);                                 // iş 9 (ortada kalacak)
+            c.Attach(0, 1, 7);                                 // yine iş 7
+            Assert.AreEqual(2, c.CountJob(9));
+            Assert.AreEqual(2, c.DeliverJob(9));
+            Assert.AreEqual(2, c.WagonCount);
+            Assert.AreEqual(0, c.CountJob(9));
+            Assert.AreEqual(2, c.CountJob(7));
+        }
+
+        [Test]
+        public void AutoArrange_SortsBySortKey_FarthestFirst()
+        {
+            var c = Chain();
+            c.Attach(0, 3);
+            float[] keys = { 5f, 40f, 12f };
+            int i = 0;
+            for (var n = c.FirstWagon; n != null; n = n.Next) n.Value.SortKey = keys[i++];
+            Assert.IsTrue(c.AutoArrange());
+            float prev = float.MaxValue;
+            for (var n = c.FirstWagon; n != null; n = n.Next)
+            {
+                Assert.LessOrEqual(n.Value.SortKey, prev);     // büyükten küçüğe: en yakın en arkada
+                prev = n.Value.SortKey;
+            }
+            Assert.AreEqual(3, c.WagonCount);
+        }
     }
 }

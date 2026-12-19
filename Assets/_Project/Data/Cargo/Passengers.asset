@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8ead31b0427e977438d3daa4247eead6, type: 3}
+  m_Name: Passengers
+  m_EditorClassIdentifier: TSim.Runtime::TSim.Runtime.Train.CargoDefinition
+  displayName: Passengers
+  wagon: {fileID: 11400000, guid: b7e2af6bd67d1c84586a17da471008e9, type: 2}
+  tonsPerWagon: 40
+  payPerKm: 3
+  producedAt:
+  - sehir
+  - istasyon
+  acceptedAt:
+  - sehir
+  - istasyon
+  - liman

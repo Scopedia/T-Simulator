@@ -12,7 +12,7 @@ namespace TSim.Simulation
         public const float TurnDistance = 35f;   // dugume bu kadar kala viraja girilir (m)
         public const float BogieHalf = 7f;       // govde ortasindan on/arka bojiye (m)
         private const float StraightAngle = 20f; // bundan kucuk sapma: viraj gerekmez (derece)
-        private const float MaxTurnAngle = 100f; // bundan buyuk: geri donus, secilmez (derece)
+        public const float MaxTurnAngle = 100f;  // bundan buyuk: geri donus, secilmez (derece); GPS de bunu kullanir
         private const int CurvePoints = 25;
 
         private readonly RailNetwork _net;
@@ -30,6 +30,7 @@ namespace TSim.Simulation
         private int _nextEdge;
         private bool _nextFromStart;
         private float _curveOffset;
+        private bool _curveFromForward;          // virajdan önce eski hatta hangi yöne gidiyorduk
         private Polyline2D _path;                // su an uzerinde gidilen cizgi (hat ya da viraj)
 
         public int Edge => _edge;
@@ -41,6 +42,20 @@ namespace TSim.Simulation
 
         /// <summary>GPS'in onerdigi, siradaki dugumde girilecek hat (-1: yok). A/D secimi bunu ezer.</summary>
         public int PreferredEdge { get; set; } = -1;
+
+        /// <summary>Bu hatta mutlaka girilsin (A/D'yi de ezer). Vagonlu geri manevrada geldiğimiz hat. -1: yok.</summary>
+        public int ForcedEdge { get; set; } = -1;
+
+        /// <summary>GPS için: üzerinde gidilen hat ve yönü (kavşak virajındaysa girilecek hat).</summary>
+        /// Virajda geri gidiyorsak eski hattayız sayılır (ters yönde).
+        public int PathEdge => _onCurve && _mover.Forward ? _nextEdge : _edge;
+        public bool PathTowardB => _onCurve ? (_mover.Forward ? _nextFromStart : !_curveFromForward) : _mover.Forward;
+
+        /// <summary>Önümüzdeki düğüme kalan mesafe (m). Virajdaysa viraj + hattın kalanı (yaklaşık).</summary>
+        public float DistanceToNodeAhead =>
+            !_onCurve ? RemainingOnPath
+            : _mover.Forward ? RemainingOnPath + _net.Line(_nextEdge).Length - _curveOffset
+                             : RemainingOnPath + _net.Line(_edge).Length - _curveOffset;
 
         /// <summary>Su anki cizginin (hat ya da viraj) sonuna kalan mesafe (m).</summary>
         public float RemainingOnPath => _mover.Forward ? _path.Length - _mover.Distance : _mover.Distance;
@@ -64,7 +79,8 @@ namespace TSim.Simulation
         {
             get
             {
-                if (_onCurve) return _nextFromStart ? _net.B(_nextEdge) : _net.A(_nextEdge);
+                if (_onCurve && _mover.Forward) return _nextFromStart ? _net.B(_nextEdge) : _net.A(_nextEdge);
+                if (_onCurve) return !_curveFromForward ? _net.B(_edge) : _net.A(_edge);   // virajda geri
                 return _mover.Forward ? _net.B(_edge) : _net.A(_edge);
             }
         }
@@ -84,13 +100,17 @@ namespace TSim.Simulation
                 bool wantNoseFirst = forwardKey;
                 if (wantNoseFirst == _noseFirst) throttle = 1f;
                 else if (_mover.Speed > 0.05f) brake = 1f;
-                else if (!_onCurve && _mover.Reverse()) { _noseFirst = wantNoseFirst; throttle = 1f; }
+                else if (_mover.Reverse()) { _noseFirst = wantNoseFirst; throttle = 1f; }   // virajda da olur
             }
 
             _mover.Tick(throttle, brake, dt);
             if (_onCurve)
             {
-                if (_mover.AtEnd) FinishCurve();
+                if (_mover.AtEnd)
+                {
+                    if (_mover.Forward) FinishCurve();   // viraj bitti: yeni hatta
+                    else LeaveCurveBackward();           // virajın başına geri geldik: eski hatta, ters yönde
+                }
             }
             else
             {
@@ -150,6 +170,7 @@ namespace TSim.Simulation
             _nextEdge = next;
             _nextFromStart = fromStart;
             _curveOffset = remaining;
+            _curveFromForward = _mover.Forward;
             _onCurve = true;
             _path = _curve;
             _mover.EnterLine(_curve, true, MathF.Min(LimitFor(_edge), LimitFor(next)));
@@ -162,6 +183,16 @@ namespace TSim.Simulation
             _edge = _nextEdge;
             _path = _net.Line(_edge);
             _mover.EnterLine(_path, _nextFromStart, LimitFor(_edge), _curveOffset);
+            _choice = 0;
+        }
+
+        // Virajda durup geri gidince: virajın başlangıcına gelindi. Eski hatta, düğümden _curveOffset
+        // uzakta, ters yönde devam. (Önceden virajda geri gidilemiyordu, tren kavşakta kalıyordu.)
+        private void LeaveCurveBackward()
+        {
+            _onCurve = false;
+            _path = _net.Line(_edge);
+            _mover.EnterLine(_path, !_curveFromForward, LimitFor(_edge), _curveOffset);
             _choice = 0;
         }
 
@@ -196,6 +227,11 @@ namespace TSim.Simulation
                 StartDirection(link.Edge, link.FromStart, 20f, out float dx, out float dz);
                 float angle = Degrees(hx, hz, dx, dz);
                 if (MathF.Abs(angle) > MaxTurnAngle) continue;
+                if (link.Edge == ForcedEdge)                           // vagonlu geri manevra: geldiğimiz hat
+                {
+                    best = link.Edge; fromStart = link.FromStart; bestAngle = angle;
+                    break;
+                }
                 if (_choice == 0 && link.Edge == PreferredEdge)       // GPS: oyuncu secmediyse rotadaki hat
                 {
                     best = link.Edge; fromStart = link.FromStart; bestAngle = angle;
