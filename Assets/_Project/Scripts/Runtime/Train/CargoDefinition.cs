@@ -16,6 +16,7 @@ namespace TSim.Runtime.Train
         [SerializeField, Min(0f)] private float payPerKm = 4f;          // vagon başına, km başına
         [SerializeField] private string[] producedAt = { "maden" };     // harita.json düğüm türleri
         [SerializeField] private string[] acceptedAt = { "liman" };
+        [SerializeField, Min(0)] private int licensePrice;               // 0: baştan açık; değilse ruhsat satın alınır
 
         public string DisplayName => displayName;
         public WagonDefinition Wagon => wagon;
@@ -23,5 +24,6 @@ namespace TSim.Runtime.Train
         public float PayPerKm => payPerKm;
         public string[] ProducedAt => producedAt;
         public string[] AcceptedAt => acceptedAt;
+        public int LicensePrice => licensePrice;
     }
 }

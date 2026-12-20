@@ -13,6 +13,8 @@ namespace TSim.Simulation
     ///   DeliverJob    : bir işin vagonlarını trenin neresinde olurlarsa olsunlar çıkar -> Remove O(1) / vagon
     ///   AutoArrange   : vagonları SortKey'e göre diz (bağlı listede Merge Sort)       -> O(n log n)
     ///   Layout        : her vagonun iz uzerindeki yeri (lokomotiften geriye)       -> O(n), bellek ayirmaz
+    ///   AttachTender  : buharlının kömür vagonu, lokomotifin HEMEN arkasına          -> InsertAfter O(1)
+    ///                   Tender trenin parçası sayılır: bırakma, çevirme, dizme onun ARKASINDAN yapılır.
     ///
     /// Bos vagonlar her tur icin bir yigin (ArrayStack) havuzunda bekler: baglaninca havuzdan cikar,
     /// birakilinca geri doner. Boylece oyun sirasinda yeni vagon olusturulmaz.
@@ -33,9 +35,15 @@ namespace TSim.Simulation
         private readonly DoublyLinkedList<Car> _cut = new DoublyLinkedList<Car>();   // tekrar kullanilan grup
         private readonly ArrayStack<Car>[] _yard;                                      // tur basina bos vagonlar
         private readonly float _gap;
+        private DoublyLinkedList<Car>.Node _tender;    // buharlıda lokomotifin arkasındaki tender; yoksa null
 
-        public int MaxWagons { get; }
-        public int WagonCount => _chain.Count - 1;
+        public const int TenderKind = -2;
+        public int MaxWagons { get; set; }   // kapasite geliştirmesi artırır
+        public bool HasTender => _tender != null;
+        /// <summary>Yük vagonu sayısı (lokomotif ve tender hariç).</summary>
+        public int WagonCount => _chain.Count - 1 - (_tender != null ? 1 : 0);
+        // Vagonlar bu düğümden sonra başlar: tender varsa tender, yoksa lokomotif.
+        private DoublyLinkedList<Car>.Node Head => _tender ?? _chain.First;
         public float LocoLength => _chain.First.Value.Length;
 
         public TrainChain(float locoLength, float couplerGap, int maxWagons, int kindCount)
@@ -45,6 +53,28 @@ namespace TSim.Simulation
             _chain.AddLast(new Car(-1, -1, locoLength));
             _yard = new ArrayStack<Car>[kindCount];
             for (int k = 0; k < kindCount; k++) _yard[k] = new ArrayStack<Car>(maxWagons);
+        }
+
+        /// <summary>
+        /// Buharlının tenderi: lokomotifin hemen arkasına, yük vagonlarının önüne (InsertAfter, O(1)).
+        /// Tren o an vagonluysa da doğru yere girer: [Lok, A, B] -> [Lok, Tender, A, B].
+        /// </summary>
+        public bool AttachTender(int id, float length)
+        {
+            if (_tender != null) return false;
+            _tender = _chain.InsertAfter(_chain.First, new Car(id, TenderKind, length) { JobId = TenderKind });
+            return _tender != null;
+        }
+
+        /// <summary>Lokomotif değişti (markette alındı): baştaki aracın boyunu güncelle. O(1)</summary>
+        public void SetLocoLength(float length) => _chain.First.Value = new Car(-1, -1, length);
+
+        /// <summary>Tenderi çıkar (dizel / elektrikliye geçince). O(1)</summary>
+        public void DetachTender()
+        {
+            if (_tender == null) return;
+            _chain.Remove(_tender);
+            _tender = null;
         }
 
         /// <summary>Kurulumda: bir vagonu havuza koy (henuz trene bagli degil). O(1)</summary>
@@ -73,7 +103,7 @@ namespace TSim.Simulation
         public int DetachLast() => WagonCount == 0 ? 0 : DetachAfter(_chain.Last.Prev);
 
         /// <summary>Butun vagonlari ayirir (lokomotif kalir).</summary>
-        public int DetachAll() => WagonCount == 0 ? 0 : DetachAfter(_chain.First);
+        public int DetachAll() => WagonCount == 0 ? 0 : DetachAfter(Head);
 
         private int DetachAfter(DoublyLinkedList<Car>.Node node)
         {
@@ -88,7 +118,7 @@ namespace TSim.Simulation
         public bool ReverseWagons()
         {
             if (WagonCount < 2) return false;
-            var wagons = _chain.SplitAfter(_chain.First);
+            var wagons = _chain.SplitAfter(Head);
             if (wagons == null) return false;
             wagons.Reverse();
             _chain.Concat(wagons);
@@ -130,7 +160,7 @@ namespace TSim.Simulation
         }
 
         /// <summary>Lokomotiften sonraki ilk vagon (SortKey doldurmak gibi işler için). Vagon yoksa null.</summary>
-        public DoublyLinkedList<Car>.Node FirstWagon => _chain.First.Next;
+        public DoublyLinkedList<Car>.Node FirstWagon => Head.Next;
 
         private static readonly System.Comparison<Car> BySortKeyDesc = (a, b) => b.SortKey.CompareTo(a.SortKey);
 
@@ -142,7 +172,7 @@ namespace TSim.Simulation
         public bool AutoArrange()
         {
             if (WagonCount < 2) return false;
-            var wagons = _chain.SplitAfter(_chain.First);
+            var wagons = _chain.SplitAfter(Head);
             if (wagons == null) return false;
             wagons.MergeSort(BySortKeyDesc);
             _chain.Concat(wagons);

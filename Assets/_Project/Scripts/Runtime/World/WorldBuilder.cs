@@ -75,6 +75,8 @@ namespace TSim.Runtime.World
         public int LineCount => _edgeLines != null ? _edgeLines.Length : 0;
         public Polyline2D Line(int edge) => _edgeLines[edge];
         public float ModelScale => _fixScale;
+        /// <summary>Ağaç modelleri (0: çam, 1: yapraklı); ana menü arka planı da bunları kullanır.</summary>
+        public GameObject TreePrefab(int i) => i == 0 ? agacCam : agacYaprakli;
 
         // Harita (mini harita / M) icin: dunyanin sinirlari, arazi yuksekligi ve su seviyesi.
         public static Rect Bounds => Rect.MinMaxRect(MinX, MinZ, MaxX, MaxZ);

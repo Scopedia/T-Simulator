@@ -1,3 +1,4 @@
+using TSim.Runtime.Core;
 using TSim.Simulation;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -7,21 +8,25 @@ namespace TSim.Runtime.Train
     /// <summary>
     /// İş panosunun Unity katmanı (ince). Bütün hesap saf C#'ta: JobBoard (işler, sıralama, en iyi 5,
     /// otomatik yükleme), DeliveryLog (Insertion Sort), Leaderboard (Quick Sort), TrainChain (vagonlar).
-    ///   J        : panoyu aç / kapat          Tab : sekme (İşler, En iyi 5, Teslimatlar, Skor tablosu)
+    ///   E        : panoyu aç / kapat          Tab : sekme (İşler, En iyi 5, Teslimatlar, Skor tablosu)
     ///   1-6      : sütuna göre sırala          ↑ ↓ : satır seç          Enter : işi al
-    ///   E        : alınan işin vagonlarını bu istasyonda bağla (TrainConsist üzerinden)
-    ///   Q        : bu istasyona gelen işin vagonlarını teslim et (TrainConsist üzerinden)
+    ///   Vagonlar sadece işle gelir: tren bir istasyonda DURUNCA, oradan alınmış işin vagonları kendiliğinden
+    ///   bağlanır, oraya gelen işin vagonları kendiliğinden teslim edilir (elle bağlama / bırakma yok).
     ///   L        : otomatik yükleme (açgözlü)  O   : vagonları otomatik diz (bağlı listede Merge Sort)
     /// </summary>
     [RequireComponent(typeof(TrainConsist))]
     public sealed class MarketController : MonoBehaviour
     {
-        public enum Tab { Jobs, Top5, Deliveries, Leaderboard }
+        // Skor tablosu (10 000 sürücü, Hybrid Quick Sort) ayrı sekme değil: sıralaman para yazısının yanında görünür.
+        public enum Tab { Jobs, Locos, Upgrades, Top5, Deliveries }
+        private const int TabCount = 5;
 
         [SerializeField] private CargoDefinition[] cargos;
         [SerializeField, Min(1)] private int jobsPerStation = 4;
         [SerializeField, Min(100)] private int leaderboardSize = 10000;
         [SerializeField] private string playerName = "You";
+        [SerializeField] private LocomotiveDefinition[] locomotives;   // menüden gelinmediyse (editörde World'den Play)
+        [SerializeField] private UpgradeDefinition[] upgrades;         // Upgrades sekmesi
 
         private TrainController _train;
         private TrainConsist _consist;
@@ -33,6 +38,12 @@ namespace TSim.Runtime.Train
         private Job[] _picked;
         private int[] _route;
         private bool _ready;
+        private bool[] _owned;                 // lokomotif satın alındı mı
+        private int _baseCapacity;
+        private int[] _levels;                 // geliştirme seviyeleri (0 = alınmadı)
+        private bool[] _licensed;              // yük ruhsatı var mı (yük türüne göre)
+        private int[] _licenseRows;            // Upgrades sekmesinde ruhsat satırları: hangi yük
+        private bool _wasStopped;
 
         public bool Ready => _ready;
         public bool Open { get; private set; }
@@ -52,6 +63,23 @@ namespace TSim.Runtime.Train
         public string StationName(int node) => _train.NodeName(node);
         public string PlayerName => playerName;
 
+        // Lokomotifler sekmesi
+        private LocomotiveDefinition[] Locos => GameSession.Shop != null && GameSession.Shop.Length > 0 ? GameSession.Shop : locomotives;
+        public int LocoCount => Locos == null ? 0 : Locos.Length;
+        public LocomotiveDefinition Loco(int i) => Locos[i];
+        public bool LocoOwned(int i) => _owned != null && _owned[i];
+        public bool LocoInUse(int i) => Locos[i] == _train.Locomotive;
+
+        // Upgrades sekmesi: önce geliştirmeler, sonra ruhsatı alınabilen yükler
+        public int UpgradeCount => upgrades == null ? 0 : upgrades.Length;
+        public UpgradeDefinition Upgrade(int i) => upgrades[i];
+        public int UpgradeLevel(int i) => _levels == null ? 0 : _levels[i];
+        public int LicenseCount => _licenseRows == null ? 0 : _licenseRows.Length;
+        public int LicenseCargo(int row) => _licenseRows[row];
+        public int LicensePrice(int row) => cargos[_licenseRows[row]].LicensePrice;
+        public bool Licensed(int cargo) => _licensed == null || _licensed[cargo];
+        public int ShopRows => UpgradeCount + LicenseCount;
+
         private void Awake()
         {
             _train = GetComponent<TrainController>();
@@ -66,14 +94,31 @@ namespace TSim.Runtime.Train
                 Init();
             }
             var kb = Keyboard.current;
-            if (kb == null) return;
+            if (kb == null || GameSession.MenuOpen) return;
 
-            if (kb.jKey.wasPressedThisFrame) { Open = !Open; Changed(); }
+            // Tren bir istasyonda durdu: alınmış işlerin vagonlarını otomatik bağla / teslim et (durduğu an, bir kez).
+            bool stopped = _consist.IsStopped;
+            if (stopped && !_wasStopped) AutoService();
+            _wasStopped = stopped;
+
+            if (kb.eKey.wasPressedThisFrame) { Open = !Open; Changed(); }
             if (kb.lKey.wasPressedThisFrame) AutoLoad();
             if (kb.oKey.wasPressedThisFrame) AutoArrange();
             if (!Open) return;
 
-            if (kb.tabKey.wasPressedThisFrame) { CurrentTab = (Tab)(((int)CurrentTab + 1) % 4); Selected = 0; Changed(); }
+            if (kb.tabKey.wasPressedThisFrame) { CurrentTab = (Tab)(((int)CurrentTab + 1) % TabCount); Selected = 0; Changed(); }
+            if (CurrentTab == Tab.Locos || CurrentTab == Tab.Upgrades)
+            {
+                int rows = CurrentTab == Tab.Locos ? LocoCount : ShopRows;
+                if (kb.downArrowKey.wasPressedThisFrame && Selected < rows - 1) { Selected++; Changed(); }
+                if (kb.upArrowKey.wasPressedThisFrame && Selected > 0) { Selected--; Changed(); }
+                if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)
+                {
+                    if (CurrentTab == Tab.Locos) BuyOrUse(Selected);
+                    else BuyUpgrade(Selected);
+                }
+                return;
+            }
             if (CurrentTab != Tab.Jobs) return;
             if (kb.digit1Key.wasPressedThisFrame) Sort(JobBoard.Column.Cargo);
             if (kb.digit2Key.wasPressedThisFrame) Sort(JobBoard.Column.From);
@@ -117,10 +162,28 @@ namespace TSim.Runtime.Train
             TopCount = _board.TopByPay(_top.Length, _top);
             _picked = new Job[_board.Count];
             _route = new int[nodes];
+            _levels = new int[UpgradeCount];
+            _licensed = new bool[n];
+            int lic = 0;
+            for (int c = 0; c < n; c++) { _licensed[c] = cargos[c].LicensePrice == 0; if (!_licensed[c]) lic++; }
+            _licenseRows = new int[lic];
+            for (int c = 0, k = 0; c < n; c++) if (!_licensed[c]) _licenseRows[k++] = c;
+            _baseCapacity = _consist.MaxWagons;
+            _owned = new bool[LocoCount];
+            for (int i = 0; i < _owned.Length; i++) _owned[i] = LocoInUse(i);   // başta sadece kullandığımız (buharlı)
             Changed();
         }
 
         private void Changed() => Version++;
+
+        /// <summary>Panoyu aç (oyun başında ilk iş için).</summary>
+        public void OpenBoard()
+        {
+            if (Open) return;
+            Open = true;
+            CurrentTab = Tab.Jobs;
+            Changed();
+        }
 
         private void Sort(JobBoard.Column column)
         {
@@ -136,17 +199,29 @@ namespace TSim.Runtime.Train
             if (_board.Count == 0) return;
             var job = _board[Selected];
             if (job.State != JobState.Open) { _consist.Tell("This job is already taken"); return; }
+            if (!Licensed(job.Cargo)) { _consist.Tell("You need a " + CargoName(job.Cargo) + " license (Upgrades tab)"); return; }
             int taken = 0;
             for (int i = 0; i < _board.Count; i++)
                 if (_board[i].State == JobState.Taken || _board[i].State == JobState.Loaded) taken += _board[i].Wagons;
             if (taken + job.Wagons > _consist.MaxWagons) { _consist.Tell("Not enough room on the train"); return; }
             job.State = JobState.Taken;
             _train.SetDestination(job.From);
-            _consist.Tell("Job taken: go to " + StationName(job.From) + " and press E");
+            _consist.Tell("Job taken: stop at " + StationName(job.From) + ", the wagons couple automatically");
             Refresh();
+            AutoService();                                   // zaten oradaysak hemen yükle
         }
 
-        /// <summary>E'ye basıldı ve tren 'node' istasyonunda: buradan yüklenecek alınmış işler varsa bağla.</summary>
+        // Duran trenin istasyonunda: önce teslim et, sonra buradan yüklenecek işleri bağla.
+        private void AutoService()
+        {
+            if (!_ready || !_consist.IsStopped) return;
+            int node = _consist.StationHere();
+            if (node < 0) return;
+            TryDeliver(node);
+            TryLoadJobs(node);
+        }
+
+        /// <summary>Tren 'node' istasyonunda durdu: buradan yüklenecek alınmış işler varsa bağla.</summary>
         public bool TryLoadJobs(int node)
         {
             if (!_ready) return false;
@@ -184,7 +259,7 @@ namespace TSim.Runtime.Train
             return false;
         }
 
-        /// <summary>Q'ya basıldı ve tren 'node' istasyonunda: buraya gelen yüklü işleri teslim et, parayı al.</summary>
+        /// <summary>Tren 'node' istasyonunda durdu: buraya gelen yüklü işleri teslim et, parayı al.</summary>
         public bool TryDeliver(int node)
         {
             if (!_ready) return false;
@@ -216,7 +291,7 @@ namespace TSim.Runtime.Train
             if (!_consist.IsStopped) { _consist.Tell("Stop first (S to brake)"); return; }
             int node = _consist.StationHere();
             if (node < 0) { _consist.Tell("No station nearby"); return; }
-            int n = _board.AutoLoad(node, _consist.FreeSlots, _picked);
+            int n = _board.AutoLoad(node, _consist.FreeSlots, _picked, _licensed);
             if (n == 0) { _consist.Tell("No jobs that fit here"); return; }
             for (int i = 0; i < n; i++) _picked[i].State = JobState.Taken;
             TryLoadJobs(node);
@@ -234,6 +309,100 @@ namespace TSim.Runtime.Train
                 node.Value.SortKey = job != null && _train.Planner.ShortestPath(from, job.To, _route, out _, out float m) ? m : 0f;
             }
             _consist.Tell(_consist.Chain.AutoArrange() ? "Wagons arranged: nearest destination at the back" : "Nothing to arrange");
+        }
+
+        // Lokomotifler sekmesinde Enter: alınmadıysa satın al; alındıysa (ve tren bir istasyonda duruyorsa) ona geç.
+        private void BuyOrUse(int i)
+        {
+            if (i < 0 || i >= LocoCount) return;
+            var def = Locos[i];
+            if (LocoInUse(i)) { _consist.Tell(def.DisplayName + " is already in use"); return; }
+            if (!_owned[i])
+            {
+                if (Money < def.Price) { _consist.Tell("Not enough money: " + def.DisplayName + " costs " + def.Price); return; }
+                Money -= def.Price;
+                _owned[i] = true;
+            }
+            if (!_consist.IsStopped || _consist.StationHere() < 0)
+                _consist.Tell(def.DisplayName + " is yours: stop at a station and press Enter to switch");
+            else if (_train.SwapLocomotive(def))
+                _consist.Tell(def.DisplayName + " coupled");
+            else
+                _consist.Tell("Stop on a straight track first");
+            Changed();
+        }
+
+        // ------------------------------------------------------------ fare (MarketView'dan)
+        /// <summary>Sekmeye tıklandı.</summary>
+        public void ClickTab(int tab)
+        {
+            if (tab < 0 || tab >= TabCount || (int)CurrentTab == tab) return;
+            CurrentTab = (Tab)tab;
+            Selected = 0;
+            Changed();
+        }
+
+        /// <summary>Satıra tıklandı: seçili değilse seç; zaten seçiliyse Enter gibi (al / satın al).</summary>
+        public void ClickRow(int index)
+        {
+            int rows = CurrentTab == Tab.Jobs ? _board.Count : CurrentTab == Tab.Locos ? LocoCount
+                     : CurrentTab == Tab.Upgrades ? ShopRows : 0;
+            if (index < 0 || index >= rows) return;
+            if (index != Selected) { Selected = index; Changed(); return; }
+            if (CurrentTab == Tab.Jobs) TakeSelected();
+            else if (CurrentTab == Tab.Locos) BuyOrUse(index);
+            else BuyUpgrade(index);
+        }
+
+        // Upgrades sekmesinde Enter: geliştirmenin sonraki seviyesini ya da yük ruhsatını al.
+        // Geliştirme trene istasyonda takılır (tren dururken); ruhsat her yerde alınır.
+        private void BuyUpgrade(int row)
+        {
+            if (row < UpgradeCount)
+            {
+                var u = upgrades[row];
+                int level = _levels[row];
+                if (level >= u.Levels) { _consist.Tell(u.DisplayName + " is at max level"); return; }
+                if (!_consist.IsStopped || _consist.StationHere() < 0 || !_train.CanRefit)
+                { _consist.Tell("Upgrades are fitted at a station: stop first"); return; }
+                int price = u.PriceFor(level);
+                if (Money < price) { _consist.Tell("Not enough money: " + u.DisplayName + " costs " + price); return; }
+                Money -= price;
+                _levels[row] = level + 1;
+                ApplyUpgrades();
+                _consist.Tell(u.DisplayName + " level " + (level + 1));
+            }
+            else
+            {
+                int cargo = _licenseRows[row - UpgradeCount];
+                if (_licensed[cargo]) { _consist.Tell("You already have this license"); return; }
+                int price = cargos[cargo].LicensePrice;
+                if (Money < price) { _consist.Tell("Not enough money: license costs " + price); return; }
+                Money -= price;
+                _licensed[cargo] = true;
+                _consist.Tell(CargoName(cargo) + " license bought: these jobs are open now");
+            }
+            Changed();
+        }
+
+        // Bütün seviyelerden toplam etki: ivme / fren çarpanı, +km/s, +vagon.
+        private void ApplyUpgrades()
+        {
+            float accel = 1f, brake = 1f, speed = 0f;
+            int extra = 0;
+            for (int i = 0; i < UpgradeCount; i++)
+            {
+                float total = upgrades[i].PerLevel * _levels[i];
+                switch (upgrades[i].Kind)
+                {
+                    case UpgradeKind.Engine: accel += total; break;
+                    case UpgradeKind.Brakes: brake += total; break;
+                    case UpgradeKind.TopSpeed: speed += total; break;
+                    case UpgradeKind.Capacity: extra += Mathf.RoundToInt(total); break;
+                }
+            }
+            _train.SetUpgrades(accel, brake, speed);
+            _consist.SetCapacity(_baseCapacity + extra);
         }
 
         private void Refresh()

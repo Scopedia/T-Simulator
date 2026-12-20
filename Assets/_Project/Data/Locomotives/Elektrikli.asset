@@ -17,6 +17,6 @@ MonoBehaviour:
   acceleration: 0.9
   braking: 1.8
   drag: 0.06
-  price: 250000
+  price: 4000
   prefab: {fileID: 6347122601825141340, guid: b56a646ef0212094691d44cc6edef801, type: 3}
   flipModel: 0

@@ -1,3 +1,4 @@
+using TSim.Runtime.Core;
 using TSim.Runtime.World;
 using TSim.Simulation;
 using UnityEngine;
@@ -19,6 +20,7 @@ namespace TSim.Runtime.Train
         private RouteFollower _follower;
         private RailNetwork _net;
         private Light _headlight;
+        private GameObject _model;
 
         // GPS
         private RoutePlanner _planner;
@@ -58,6 +60,12 @@ namespace TSim.Runtime.Train
         public int CurrentEdge => _follower.PathEdge;   // harita için: virajdaysa girilen hat
         public WorldBuilder World => world;
         public RoutePlanner Planner => _planner;
+        public int StartStation => startStation;
+        public bool IsJunction(int node) => world.Map.Nodes[node].Type == "makas";
+
+        // Otomatik yön: tren henüz kıpırdamadıysa ve ilk hedefin rotası "geri dön" diyorsa, peronda çevrilir.
+        private bool _atStart = true;
+        private int _facedFor = -1;
 
         /// <summary>GPS hedefini bir istasyona ayarla (iş alınınca). -1: hedefi kaldır.</summary>
         public void SetDestination(int node)
@@ -75,8 +83,18 @@ namespace TSim.Runtime.Train
         public float LocoLength { get; private set; } = 18f;
 
         // Start, butun OnEnable'lardan sonra calisir; dunya o sirada kurulmus olur.
+        private void Awake()
+        {
+            if (GetComponent<TimeRewind>() == null) gameObject.AddComponent<TimeRewind>();   // R: geri sarma
+        }
+
         private void Start()
         {
+            if (GameSession.FromMenu)                         // ana menüdeki seçimler sahnedekileri ezer
+            {
+                if (GameSession.StartStation >= 0) startStation = GameSession.StartStation;
+                if (GameSession.Locomotive != null) locomotive = GameSession.Locomotive;
+            }
             if (world == null || world.LineCount == 0 || locomotive == null)
             {
                 Debug.LogError("TrainController: dunya ya da lokomotif tanimi eksik.");
@@ -111,16 +129,87 @@ namespace TSim.Runtime.Train
             StartEdge = startEdge;
             StartDistance = s;
             StartTowardB = towardB;
-            _follower = new RouteFollower(net, startEdge, s, towardB, locomotive.MaxSpeed,
-                                          locomotive.Acceleration, locomotive.Braking, locomotive.Drag);
+            _follower = MakeFollower(startEdge, s, towardB);
 
             SpawnModel();
             _headlight = MakeHeadlight();
             ApplyPose(true);
         }
 
+        /// <summary>
+        /// Kalkış ekranı: treni peronda ters yöne çevir (sadece başlangıçta, tren dururken).
+        /// Model ve vagon izi de yeni yöne göre baştan kurulur.
+        /// </summary>
+        public void FlipStart()
+        {
+            StartTowardB = !StartTowardB;
+            _follower = MakeFollower(StartEdge, StartDistance, StartTowardB);
+            while (_history.TryPop(out _)) { }
+            _lastEdge = -1;
+            _plannedFrom = -1;                                // GPS yeniden hesaplasın
+            ApplyPose(true);
+            if (_consist != null) _consist.RestartTrail();
+        }
+
+        /// <summary>
+        /// Markette alınan lokomotife geç: tren dururken ve virajda değilken. Model, hız / ivme değerleri ve
+        /// vagonlardaki tender (buharlıda var, diğerlerinde yok) değişir; tren aynı yerde, aynı yöne bakar.
+        /// </summary>
+        public bool SwapLocomotive(LocomotiveDefinition def)
+        {
+            if (def == null || def == locomotive || !CanRefit) return false;
+            locomotive = def;
+            if (_model != null) Destroy(_model);
+            var rot = transform.rotation;
+            transform.rotation = Quaternion.identity;                 // model ölçümü düz duruşta yapılır
+            SpawnModel();
+            transform.rotation = rot;
+            Refit();
+            if (_consist != null) _consist.LocomotiveChanged();
+            return true;
+        }
+
+        // ------------------------------------------------------------ geliştirmeler (market)
+        private float _accelMul = 1f, _brakeMul = 1f, _speedBonusKmh;
+
+        /// <summary>Tren duruyor ve kavşak virajında değil: lokomotif / geliştirme takılabilir.</summary>
+        public bool CanRefit => _follower != null && !_follower.OnCurve && _follower.Speed <= 0.05f;
+
+        /// <summary>Motor (ivme çarpanı), fren (fren çarpanı), azami hız (+km/s). Tren dururken uygulanır.</summary>
+        public bool SetUpgrades(float accelMul, float brakeMul, float speedBonusKmh)
+        {
+            if (!CanRefit) return false;
+            _accelMul = accelMul;
+            _brakeMul = brakeMul;
+            _speedBonusKmh = speedBonusKmh;
+            Refit();
+            return true;
+        }
+
+        /// <summary>Geri sarma (TimeRewind): treni kaydedilmiş yere koy; tren durmuş olur.</summary>
+        public void RewindTo(int edge, float distanceFromA, bool noseTowardB)
+        {
+            _follower = MakeFollower(edge, distanceFromA, noseTowardB);
+            _atStart = false;
+            _plannedFrom = -1;                                // GPS yeniden hesaplasın
+            ApplyPose(true);
+        }
+
+        // Yeni değerlerle sürüş modelini aynı yerde, aynı yöne bakarak yeniden kur.
+        private void Refit()
+        {
+            _follower = MakeFollower(_follower.Edge, _follower.DistanceFromA, _follower.NoseTowardB);
+            _plannedFrom = -1;
+            ApplyPose(true);
+        }
+
+        private RouteFollower MakeFollower(int edge, float distanceFromA, bool towardB) =>
+            new RouteFollower(_net, edge, distanceFromA, towardB, locomotive.MaxSpeed + _speedBonusKmh / 3.6f,
+                              locomotive.Acceleration * _accelMul, locomotive.Braking * _brakeMul, locomotive.Drag);
+
         private void Update()
         {
+            if (GameSession.MenuOpen) return;               // menü açık: tuşlar oyuna gitmez
             var kb = Keyboard.current;
             if (kb != null)
             {
@@ -128,6 +217,7 @@ namespace TSim.Runtime.Train
                 if (kb.dKey.wasPressedThisFrame) _follower.ToggleChoice(1);
                 if (kb.gKey.wasPressedThisFrame) NextDestination();
             }
+            if (_atStart && _follower.Speed > 0.1f) _atStart = false;
             TrackHistory();
             _follower.Drive(kb != null && kb.wKey.isPressed, kb != null && kb.sKey.isPressed, Time.deltaTime);
             UpdateRoute();
@@ -182,6 +272,11 @@ namespace TSim.Runtime.Train
             if (n == 0) return;
             if (_arcs[0] == RailNetwork.Reverse(arc)) ShouldTurnBack = true;         // önce dur, geri git
             else _follower.PreferredEdge = RailNetwork.ArcEdge(_arcs[0]);
+            if (_atStart && ShouldTurnBack && Destination != _facedFor)              // ilk iş: treni rotaya çevir
+            {
+                _facedFor = Destination;
+                FlipStart();
+            }
         }
 
         // Geri manevra: vagon varken tren geldiği hattan geri döner (vagonlar lokomotifin izinde durur).
@@ -238,6 +333,7 @@ namespace TSim.Runtime.Train
         {
             if (locomotive.Prefab == null) return;
             var go = Instantiate(locomotive.Prefab, transform);
+            _model = go;
             var t = go.transform;
             t.localPosition = Vector3.zero;
             t.localRotation = Quaternion.identity;

@@ -96,6 +96,15 @@ namespace TSim.Tests
         }
 
         [Test]
+        public void AutoLoad_SkipsCargoWithoutLicense()
+        {
+            var b = Board(10);
+            var picked = new Job[16];
+            Assert.AreEqual(0, b.AutoLoad(0, 12, picked, new[] { false, true }));   // kömür ruhsatı yok: madenden iş yok
+            Assert.Greater(b.AutoLoad(0, 12, picked, new[] { true, true }), 0);
+        }
+
+        [Test]
         public void DeliveryLog_StaysSortedByPay()
         {
             var log = new DeliveryLog(8);
