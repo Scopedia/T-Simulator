@@ -127,5 +127,80 @@ namespace TSim.Tests
             }
             Assert.AreEqual(3, c.WagonCount);
         }
+
+        // ------------------------------------------------------------ tender (buharlı)
+        [Test]
+        public void Tender_GoesRightBehindLoco_EvenWithWagons()
+        {
+            var c = Chain();
+            c.Attach(0, 2);                                    // [Lok, Y, Y]
+            Assert.IsTrue(c.AttachTender(99, 8f));             // [Lok, Tender, Y, Y]  (InsertAfter)
+            Assert.AreEqual(99, c.IdAt(0));
+            Assert.AreEqual(TrainChain.TenderKind, c.KindAt(0));
+            Assert.AreEqual(2, c.WagonCount);                  // tender yük vagonu sayılmaz
+            Assert.IsFalse(c.AttachTender(98, 8f));            // ikinci tender olmaz
+        }
+
+        [Test]
+        public void Tender_StaysWhenAllWagonsDetached()
+        {
+            var c = Chain();
+            c.AttachTender(99, 8f);
+            c.Attach(1, 3);
+            Assert.AreEqual(3, c.DetachAll());
+            Assert.AreEqual(0, c.WagonCount);
+            Assert.AreEqual(99, c.IdAt(0));
+            Assert.AreEqual(0, c.DetachLast());                // tender bırakılmaz
+        }
+
+        [Test]
+        public void Tender_StaysFirst_OnReverseAndArrange()
+        {
+            var c = Chain();
+            c.AttachTender(99, 8f);
+            c.Attach(0, 1);
+            c.Attach(1, 1);                                    // [Lok, T, Y, K]
+            Assert.IsTrue(c.ReverseWagons());                  // [Lok, T, K, Y]
+            Assert.AreEqual(99, c.IdAt(0));
+            Assert.AreEqual(1, c.KindAt(1));
+            Assert.IsTrue(c.AutoArrange());
+            Assert.AreEqual(99, c.IdAt(0));
+        }
+
+        [Test]
+        public void Tender_Layout_IsDrawnBehindLoco()
+        {
+            var c = Chain();
+            c.AttachTender(99, 8f);
+            var ids = new int[8];
+            var centers = new float[8];
+            var lengths = new float[8];
+            Assert.AreEqual(1, c.Layout(100f, ids, centers, lengths));
+            Assert.AreEqual(99, ids[0]);
+            Assert.AreEqual(100f - 10f - 1f - 4f, centers[0], 1e-3f);   // lok yarısı + boşluk + tender yarısı
+        }
+
+        [Test]
+        public void DetachTender_RemovesIt()
+        {
+            var c = Chain();
+            c.AttachTender(99, 8f);
+            c.Attach(0, 1);
+            c.DetachTender();
+            Assert.IsFalse(c.HasTender);
+            Assert.AreEqual(0, c.KindAt(0));
+            Assert.AreEqual(1, c.WagonCount);
+        }
+
+        [Test]
+        public void Capacity_CanGrow()
+        {
+            var c = Chain();                                   // en fazla 6
+            c.Attach(0, 4);
+            Assert.AreEqual(2, c.Attach(1, 4));
+            c.MaxWagons = 8;                                   // kapasite geliştirmesi
+            Assert.AreEqual(2, c.Attach(1, 4));
+            Assert.AreEqual(8, c.WagonCount);
+        }
     }
 }

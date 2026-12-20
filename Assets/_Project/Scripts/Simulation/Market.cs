@@ -181,11 +181,12 @@ namespace TSim.Simulation
         /// Otomatik yükleme: 'node' istasyonundaki açık işlerden, toplam vagon 'freeSlots'u aşmadan,
         /// ton başına en çok kazandıranları seç (açgözlü). Seçilenler 'outJobs'a yazılır.
         /// </summary>
-        public int AutoLoad(int node, int freeSlots, Job[] outJobs)
+        public int AutoLoad(int node, int freeSlots, Job[] outJobs, bool[] cargoAllowed = null)
         {
             int n = 0;
             for (int i = 0; i < _count; i++)
-                if (_jobs[i].From == node && _jobs[i].State == JobState.Open) _candidates[n++] = _jobs[i];
+                if (_jobs[i].From == node && _jobs[i].State == JobState.Open
+                    && (cargoAllowed == null || cargoAllowed[_jobs[i].Cargo])) _candidates[n++] = _jobs[i];   // ruhsatsız yük atlanır
             Sorting.QuickSort(_candidates, n, ByPayPerTonDesc);     // değer/ağırlık, azalan
 
             int picked = 0;

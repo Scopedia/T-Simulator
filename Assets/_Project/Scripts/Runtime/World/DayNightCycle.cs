@@ -30,6 +30,13 @@ namespace TSim.Runtime.World
         public static float Daylight { get; private set; } = 1f;
         public float Hour => hour;
 
+        /// <summary>Saati hemen ayarla (ana menü gün batımı gösterir, oyuna dönünce eski saat geri gelir).</summary>
+        public void SetHour(float h)
+        {
+            hour = Mathf.Repeat(h, 24f);
+            Apply();
+        }
+
         private void Awake()
         {
             _sun = GetComponent<Light>();

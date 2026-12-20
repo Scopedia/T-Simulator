@@ -34,6 +34,17 @@ namespace TSim.Editor
             so.FindProperty("locomotive").objectReferenceValue = AssetDatabase.LoadAssetAtPath<LocomotiveDefinition>(dizelPath);
             so.ApplyModifiedProperties();
 
+            // Buharlının tenderi (modeli ayrı FBX): lokomotif tanımına bağla.
+            var steam = AssetDatabase.LoadAssetAtPath<LocomotiveDefinition>("Assets/_Project/Data/Locomotives/Buharli.asset");
+            if (steam != null)
+            {
+                var sso = new SerializedObject(steam);
+                sso.FindProperty("tenderPrefab").objectReferenceValue =
+                    AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Art/Models/Lok_Buharli_Tender.fbx");
+                sso.ApplyModifiedProperties();
+                EditorUtility.SetDirty(steam);
+            }
+
             // Vagon dizisi: trene bagli, vagon tanimlari (SO) ile.
             var consist = train.GetComponent<TrainConsist>();
             if (consist == null) consist = Undo.AddComponent<TrainConsist>(train.gameObject);
@@ -53,6 +64,16 @@ namespace TSim.Editor
             var list = kso.FindProperty("cargos");
             list.arraySize = cargos.Length;
             for (int i = 0; i < cargos.Length; i++) list.GetArrayElementAtIndex(i).objectReferenceValue = cargos[i];
+            var ups = ProjectSetupMenu.Upgrades();                          // Upgrades sekmesi
+            var ulist = kso.FindProperty("upgrades");
+            ulist.arraySize = ups.Length;
+            for (int i = 0; i < ups.Length; i++) ulist.GetArrayElementAtIndex(i).objectReferenceValue = ups[i];
+            string[] locoNames = { "Buharli", "Dizel", "Elektrikli" };     // Locomotives sekmesi (menüsüz Play için)
+            var llist = kso.FindProperty("locomotives");
+            llist.arraySize = locoNames.Length;
+            for (int i = 0; i < locoNames.Length; i++)
+                llist.GetArrayElementAtIndex(i).objectReferenceValue =
+                    AssetDatabase.LoadAssetAtPath<LocomotiveDefinition>("Assets/_Project/Data/Locomotives/" + locoNames[i] + ".asset");
             kso.ApplyModifiedProperties();
             AssetDatabase.SaveAssets();
 
@@ -75,6 +96,18 @@ namespace TSim.Editor
             var mso = new SerializedObject(mapView);
             mso.FindProperty("train").objectReferenceValue = train;
             mso.ApplyModifiedProperties();
+
+            // Kalkış ve duraklatma menüsü (Esc): aynı nesnede, trene bağlı.
+            var gameMenu = hud.GetComponent<GameMenu>();
+            if (gameMenu == null) gameMenu = Undo.AddComponent<GameMenu>(hud.gameObject);
+            var gso = new SerializedObject(gameMenu);
+            gso.FindProperty("train").objectReferenceValue = train;
+            var wso = new SerializedObject(world);                       // ağaç modelleri WorldBuilder'dan
+            var trees = gso.FindProperty("backdropTrees");
+            trees.arraySize = 2;
+            trees.GetArrayElementAtIndex(0).objectReferenceValue = wso.FindProperty("agacCam").objectReferenceValue;
+            trees.GetArrayElementAtIndex(1).objectReferenceValue = wso.FindProperty("agacYaprakli").objectReferenceValue;
+            gso.ApplyModifiedProperties();
 
             // İş panosu ekranı (J): aynı nesnede.
             var marketView = hud.GetComponent<MarketView>();

@@ -562,6 +562,7 @@ GameObject:
   - component: {fileID: 2023946035}
   - component: {fileID: 2023946037}
   - component: {fileID: 2023946038}
+  - component: {fileID: 2023946039}
   m_Layer: 0
   m_Name: Gosterge
   m_TagString: Untagged
@@ -625,6 +626,22 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: TSim.Runtime::TSim.Runtime.UI.MarketView
   market: {fileID: 2047082358}
+--- !u!114 &2023946039
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2023946034}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 03c6f783a8c21e746869d65a4857ba4a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TSim.Runtime::TSim.Runtime.UI.GameMenu
+  train: {fileID: 2047082355}
+  backdropTrees:
+  - {fileID: 919132149155446097, guid: 6b15e17bfd4046842bc5ade8259a71b0, type: 3}
+  - {fileID: 919132149155446097, guid: 6ded83a9a7ecf0b429793a834dfdcfb1, type: 3}
 --- !u!1 &2047082354
 GameObject:
   m_ObjectHideFlags: 0
@@ -692,6 +709,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: ae5e60f6367d9bf4b95e8c59d2e56723, type: 2}
   - {fileID: 11400000, guid: e77013cf2c3a5e649ad34df2a448d5cd, type: 2}
   maxWagons: 12
+  maxExtraWagons: 6
   cutSize: 3
   couplerGap: 1.2
   stationRadius: 170
@@ -715,6 +733,15 @@ MonoBehaviour:
   jobsPerStation: 4
   leaderboardSize: 10000
   playerName: You
+  locomotives:
+  - {fileID: 11400000, guid: cd0ca4f9f7bdf8340b0a99bf9d1bdaf4, type: 2}
+  - {fileID: 11400000, guid: 999cef339fc74644e89f277810fa48c9, type: 2}
+  - {fileID: 11400000, guid: 4701afb97e5ed4c429d9445fa0ec3b81, type: 2}
+  upgrades:
+  - {fileID: 11400000, guid: 2ea553abbfcccee4ea11160a253a08da, type: 2}
+  - {fileID: 11400000, guid: 8f9fb450758421948b5f9a6747d037f9, type: 2}
+  - {fileID: 11400000, guid: a0237a974e8616d479af6fa4e5de4dd0, type: 2}
+  - {fileID: 11400000, guid: cadea979a84392e47bf866ce2f43c9ab, type: 2}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

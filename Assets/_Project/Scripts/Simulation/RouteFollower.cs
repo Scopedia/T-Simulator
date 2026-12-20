@@ -36,6 +36,10 @@ namespace TSim.Simulation
         public int Edge => _edge;
         public int Choice => _choice;
         public bool NoseFirst => _noseFirst;
+        /// <summary>Hattın A ucundan uzaklık (m); virajdayken anlamsız (OnCurve'e bak).</summary>
+        public float DistanceFromA => _mover.Distance;
+        /// <summary>Burun B ucuna mı bakıyor (gidiş yönünden bağımsız).</summary>
+        public bool NoseTowardB => _noseFirst ? _mover.Forward : !_mover.Forward;
         public bool OnCurve => _onCurve;
         public float Speed => _mover.Speed;
         public float SpeedKmh => _mover.SpeedKmh;

@@ -21,12 +21,11 @@ namespace TSim.Runtime.UI
         private string[] _nextTexts;       // "Siradaki: Merkez" ...
         private string[] _destTexts;       // "Hedef: Liman  (G)" ...
         private string[] _kmTexts;         // "0.0 km" ... "99.9 km"
-        private const string NoDestText = "Hedef yok  (G ile sec)";
-        private const string NoRouteText = "Rota yok: geri donmen gerek";
+        // Dile bağlı yazılar: Loc'tan, dil değişince Rebuild ile bir kez yeniden kurulur.
+        private string _noDestText, _noRouteText, _turnBackText;
         private const string FarText = "100+ km";
-        private const string TurnBackText = "Kisa yol arkada: dur ve geri git (S)";
-        private static readonly string[] SwitchTexts = { "Makas: SOL  (A / D)", "Makas: DUZ  (A / D)", "Makas: SAG  (A / D)" };
-        private static readonly string[] GearTexts = { "GERI", "ILERI" };
+        private readonly string[] _switchTexts = new string[3];
+        private readonly string[] _gearTexts = new string[2];
 
         private Text _speed, _gear, _next, _switch, _time, _dest, _km, _wagons, _status;
         private TrainConsist _consist;
@@ -71,19 +70,38 @@ namespace TSim.Runtime.UI
             // Istasyon adlari dunya kurulduktan sonra belli olur; bir kez hazirlanir.
             if (train == null) return;
             _consist = train.GetComponent<TrainConsist>();
+            Rebuild();
+            Loc.Changed += Rebuild;
+        }
+
+        private void OnDestroy() => Loc.Changed -= Rebuild;
+
+        // Bütün hazır yazılar, seçili dilde. Başta ve dil değişince bir kez (Update'te değil).
+        private void Rebuild()
+        {
+            _noDestText = Loc.T(Txt.NoDestination);
+            _noRouteText = Loc.T(Txt.NoRoute);
+            _turnBackText = Loc.T(Txt.TurnBack);
+            _switchTexts[0] = Loc.T(Txt.SwitchLeft);
+            _switchTexts[1] = Loc.T(Txt.SwitchStraight);
+            _switchTexts[2] = Loc.T(Txt.SwitchRight);
+            _gearTexts[0] = Loc.T(Txt.GearReverse);
+            _gearTexts[1] = Loc.T(Txt.GearForward);
             if (_consist != null)
             {
                 _wagonTexts = new string[_consist.MaxWagons + 1];
                 for (int i = 0; i < _wagonTexts.Length; i++)
-                    _wagonTexts[i] = "Vagon: " + i + "/" + _consist.MaxWagons + "  (E bagla, Q birak)";
+                    _wagonTexts[i] = Loc.T(Txt.Wagons) + i + "/" + _consist.MaxWagons;
             }
             _nextTexts = new string[train.NodeCount];
             _destTexts = new string[train.NodeCount];
             for (int i = 0; i < _nextTexts.Length; i++)
             {
-                _nextTexts[i] = "Siradaki: " + train.NodeName(i);
-                _destTexts[i] = "Hedef: " + train.NodeName(i) + "  (G)";
+                _nextTexts[i] = Loc.T(Txt.Next) + train.NodeName(i);
+                _destTexts[i] = Loc.T(Txt.Destination) + train.NodeName(i) + "  (G)";
             }
+            // Ekrandakiler yeni dilde yeniden yazılsın
+            _lastWagons = -1; _lastNode = -1; _lastChoice = 2; _lastGear = -1; _lastDest = -2; _lastTenths = -2;
         }
 
         private void Update()
@@ -95,25 +113,25 @@ namespace TSim.Runtime.UI
                 if (kmh != _lastKmh) { _lastKmh = kmh; _speed.text = _speedTexts[kmh]; }
 
                 int gear = f.NoseFirst ? 1 : 0;
-                if (gear != _lastGear) { _lastGear = gear; _gear.text = GearTexts[gear]; }
+                if (gear != _lastGear) { _lastGear = gear; _gear.text = _gearTexts[gear]; }
 
                 int node = f.NodeAhead;
                 if (node != _lastNode && _nextTexts != null && node < _nextTexts.Length) { _lastNode = node; _next.text = _nextTexts[node]; }
 
-                if (f.Choice != _lastChoice) { _lastChoice = f.Choice; _switch.text = SwitchTexts[f.Choice + 1]; }
+                if (f.Choice != _lastChoice) { _lastChoice = f.Choice; _switch.text = _switchTexts[f.Choice + 1]; }
 
                 // GPS: hedef ve kalan mesafe (0.1 km adimla; sadece degisince yazilir)
                 int dest = train.Destination;
                 if (dest != _lastDest && _destTexts != null)
                 {
                     _lastDest = dest;
-                    _dest.text = dest < 0 ? NoDestText : _destTexts[dest];
+                    _dest.text = dest < 0 ? _noDestText : _destTexts[dest];
                 }
                 int tenths = dest < 0 ? -1 : !train.HasRoute ? -3 : train.ShouldTurnBack ? -4 : Mathf.Min(1000, Mathf.RoundToInt(train.RemainingToDestination / 100f));
                 if (tenths != _lastTenths)
                 {
                     _lastTenths = tenths;
-                    _km.text = tenths == -1 ? "" : tenths == -3 ? NoRouteText : tenths == -4 ? TurnBackText : tenths >= 1000 ? FarText : _kmTexts[tenths];
+                    _km.text = tenths == -1 ? "" : tenths == -3 ? _noRouteText : tenths == -4 ? _turnBackText : tenths >= 1000 ? FarText : _kmTexts[tenths];
                 }
             }
 
@@ -122,6 +140,7 @@ namespace TSim.Runtime.UI
             {
                 int w = Mathf.Clamp(_consist.WagonCount, 0, _wagonTexts.Length - 1);
                 if (w != _lastWagons) { _lastWagons = w; _wagons.text = _wagonTexts[w]; }
+                if (_consist.MaxWagons != _wagonTexts.Length - 1) Rebuild();      // kapasite geliştirildi (nadiren)
                 string st = _consist.StatusVisible ? _consist.Status : "";
                 if (!ReferenceEquals(st, _lastStatus)) { _lastStatus = st; _status.text = st; }
             }

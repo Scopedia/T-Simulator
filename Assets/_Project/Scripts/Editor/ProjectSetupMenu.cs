@@ -130,13 +130,53 @@ namespace TSim.Editor
         {
             Folder(Root + "Data/Cargo");
             var w = Wagons();   // 0 Yolcu, 1 Komur, 2 Konteyner, 3 Tanker
-            return new[]
+            var all = new[]
             {
                 Cargo("Passengers", w[0], 40f, 3f, new[] { "sehir", "istasyon" }, new[] { "sehir", "istasyon", "liman" }),
                 Cargo("Coal", w[1], 60f, 4f, new[] { "maden" }, new[] { "liman", "depo", "sehir" }),
                 Cargo("Containers", w[2], 30f, 6f, new[] { "liman" }, new[] { "sehir", "depo" }),
                 Cargo("Fuel", w[3], 50f, 5f, new[] { "depo", "doner" }, new[] { "sehir", "maden", "istasyon" }),
             };
+            // Ruhsat: yolcu ve kömür baştan açık, konteyner ve yakıt satın alınır (eski asset'lerde de ayarlanır).
+            int[] license = { 0, 0, 800, 1200 };
+            for (int i = 0; i < all.Length; i++)
+            {
+                var so = new SerializedObject(all[i]);
+                so.FindProperty("licensePrice").intValue = license[i];
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+            return all;
+        }
+
+        /// <summary>Tren geliştirmeleri: Data/Upgrades altında 4 asset (yoksa oluşturur).</summary>
+        public static UpgradeDefinition[] Upgrades()
+        {
+            Folder(Root + "Data/Upgrades");
+            return new[]
+            {
+                Upgrade("Engine", UpgradeKind.Engine, 0.2f, 400, 800, 1500),
+                Upgrade("Brakes", UpgradeKind.Brakes, 0.25f, 300, 600, 1200),
+                Upgrade("Capacity", UpgradeKind.Capacity, 2f, 500, 1000, 2000),
+                Upgrade("Top speed", UpgradeKind.TopSpeed, 10f, 600, 1200, 2400),
+            };
+        }
+
+        private static UpgradeDefinition Upgrade(string name, UpgradeKind kind, float perLevel, params int[] prices)
+        {
+            string path = Root + "Data/Upgrades/" + name.Replace(" ", "") + ".asset";
+            var def = AssetDatabase.LoadAssetAtPath<UpgradeDefinition>(path);
+            if (def != null) return def;
+            def = ScriptableObject.CreateInstance<UpgradeDefinition>();
+            AssetDatabase.CreateAsset(def, path);
+            var so = new SerializedObject(def);
+            so.FindProperty("displayName").stringValue = name;
+            so.FindProperty("kind").enumValueIndex = (int)kind;
+            so.FindProperty("perLevel").floatValue = perLevel;
+            var arr = so.FindProperty("prices");
+            arr.arraySize = prices.Length;
+            for (int i = 0; i < prices.Length; i++) arr.GetArrayElementAtIndex(i).intValue = prices[i];
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return def;
         }
 
         private static CargoDefinition Cargo(string name, WagonDefinition wagon, float tons, float payPerKm,

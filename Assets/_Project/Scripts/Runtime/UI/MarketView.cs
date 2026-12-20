@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace TSim.Runtime.UI
 {
     /// <summary>
-    /// İş panosunun ekranı (J). Sadece çizer; bütün işi MarketController ve saf C# JobBoard yapar.
+    /// İş panosunun ekranı (E). Sekmeler ve satırlar fareyle de seçilir. Sadece çizer; bütün işi MarketController ve saf C# JobBoard yapar.
     /// Zero GC: yazılar sadece pano değişince (MarketController.Version artınca) yenilenir; her karede
     /// string üretilmez. Satırların yazıları da o anda bir kez kurulur.
     /// </summary>
@@ -16,12 +16,17 @@ namespace TSim.Runtime.UI
 
         private const int Rows = 12;
         private static readonly string[] Headers = { "1 Cargo", "2 From", "3 To", "4 Wagons", "5 km", "6 Pay" };
-        private static readonly float[] ColumnX = { 0f, 170f, 380f, 590f, 700f, 800f };
-        private static readonly string[] TabNames = { "Jobs", "Top 5", "Deliveries", "Leaderboard" };
+        private static readonly float[] ColumnX = { 0f, 330f, 560f, 790f, 920f, 1040f };   // ilk sütun geniş: "[license]" sığsın
+        private static readonly string[] TabNames = { "Jobs", "Locomotives", "Upgrades", "Top 5", "Deliveries" };
+        private const float PanelW = 1300f, PanelH = 780f;
         private static readonly string[] StateNames = { "", "  [taken]", "  [loaded]", "  [done]" };
 
         private GameObject _panel;
-        private Text _title, _footer, _money;
+        private Text _footer, _money;
+        private Text[] _tabLabels;
+        private Image[] _tabImages;
+        private int _first;                 // Jobs listesi kaydırılınca ilk satırın numarası (fare tıklaması için)
+        private int _shownRank = -1;
         private Text[] _headers;
         private Text[,] _cells;
         private RectTransform _highlight;
@@ -31,16 +36,18 @@ namespace TSim.Runtime.UI
         private void Start()
         {
             if (market == null) market = FindAnyObjectByType<MarketController>();
+            UiKit.EnsureEventSystem();      // fareyle seçim için
             Build();
         }
 
         private void Update()
         {
             if (market == null || !market.Ready) return;
-            if (market.Money != _shownMoney)
+            if (market.Money != _shownMoney || market.PlayerRank != _shownRank)
             {
                 _shownMoney = market.Money;
-                _money.text = "Money: " + _shownMoney;      // sadece para değişince
+                _shownRank = market.PlayerRank;
+                _money.text = "Money: " + _shownMoney + "    Rank " + _shownRank + " / " + market.Scores.Count;   // sadece değişince
             }
             if (market.Version == _shownVersion) return;
             _shownVersion = market.Version;
@@ -51,22 +58,20 @@ namespace TSim.Runtime.UI
         // ------------------------------------------------------------ içerik (pano değişince)
         private void Fill()
         {
-            _title.text = "MARKET  -  " + TabLine();
+            for (int i = 0; i < _tabImages.Length; i++)
+            {
+                bool on = i == (int)market.CurrentTab;
+                _tabImages[i].color = on ? UiKit.Accent : new Color(0.16f, 0.2f, 0.28f, 1f);
+            }
+            _first = 0;
             switch (market.CurrentTab)
             {
                 case MarketController.Tab.Jobs: FillJobs(); break;
                 case MarketController.Tab.Top5: FillTop(); break;
                 case MarketController.Tab.Deliveries: FillDeliveries(); break;
-                default: FillLeaderboard(); break;
+                case MarketController.Tab.Locos: FillLocos(); break;
+                default: FillUpgrades(); break;
             }
-        }
-
-        private string TabLine()
-        {
-            string s = "";
-            for (int i = 0; i < TabNames.Length; i++)
-                s += i == (int)market.CurrentTab ? "[" + TabNames[i] + "]  " : TabNames[i] + "  ";
-            return s + "(Tab)";
         }
 
         private void FillJobs()
@@ -75,18 +80,20 @@ namespace TSim.Runtime.UI
             for (int c = 0; c < Headers.Length; c++)
                 _headers[c].text = c == (int)board.SortedBy ? Headers[c] + " v" : Headers[c];
             int first = Mathf.Clamp(market.Selected - Rows / 2, 0, Mathf.Max(0, board.Count - Rows));
+            _first = first;
             for (int r = 0; r < Rows; r++)
             {
                 int i = first + r;
                 if (i >= board.Count) { ClearRow(r); continue; }
                 var job = board[i];
-                SetRow(r, market.CargoName(job.Cargo) + StateNames[(int)job.State], market.StationName(job.From),
+                string state = job.State == JobState.Open && !market.Licensed(job.Cargo) ? "  [license]" : StateNames[(int)job.State];
+                SetRow(r, market.CargoName(job.Cargo) + state, market.StationName(job.From),
                        market.StationName(job.To), job.Wagons.ToString(), job.Km.ToString("0.0"), job.Pay.ToString());
             }
             int sel = market.Selected - first;
             _highlight.gameObject.SetActive(sel >= 0 && sel < Rows && board.Count > 0);
-            _highlight.anchoredPosition = new Vector2(0f, RowY(sel) + 4f);
-            _footer.text = "Up/Down select · Enter take · 1-6 sort (Merge Sort, stable) · L auto-load · O auto-arrange · J close";
+            _highlight.anchoredPosition = new Vector2(0f, RowY(sel) + 6f);
+            _footer.text = "Up/Down select · Enter take · 1-6 sort (Merge Sort, stable) · L auto-load · O auto-arrange · E close";
         }
 
         private void FillTop()
@@ -118,20 +125,58 @@ namespace TSim.Runtime.UI
             _footer.text = "Delivery log, kept sorted by Insertion Sort (O(n) on nearly sorted data) · total " + log.Total;
         }
 
-        private void FillLeaderboard()
+        private void FillLocos()
         {
-            SetHeaders("Rank", "Driver", "", "", "", "Score");
-            var lb = market.Scores;
-            for (int r = 0; r < Rows - 1; r++)
+            SetHeaders("Locomotive", "Max speed", "Price", "", "", "");
+            for (int r = 0; r < Rows; r++)
             {
-                var e = lb[r];
-                SetRow(r, (r + 1).ToString(), lb.NameOf(e, market.PlayerName), "", "", "", e.Score.ToString());
+                if (r >= market.LocoCount) { ClearRow(r); continue; }
+                var l = market.Loco(r);
+                string state = market.LocoInUse(r) ? "in use" : market.LocoOwned(r) ? "owned" : "";
+                SetRow(r, l.DisplayName, Mathf.RoundToInt(l.MaxSpeed * 3.6f) + " km/h", l.Price.ToString(), state, "", "");
             }
-            var me = lb[market.PlayerRank - 1];
-            SetRow(Rows - 1, market.PlayerRank.ToString(), lb.NameOf(me, market.PlayerName), "", "", "", me.Score.ToString());
-            _highlight.gameObject.SetActive(true);
-            _highlight.anchoredPosition = new Vector2(0f, RowY(Rows - 1) + 4f);
-            _footer.text = lb.Count + " drivers sorted with Hybrid Quick Sort in " + lb.LastSortMs.ToString("0.00") + " ms";
+            int sel = market.Selected;
+            _highlight.gameObject.SetActive(market.LocoCount > 0);
+            _highlight.anchoredPosition = new Vector2(0f, RowY(sel) + 6f);
+            _footer.text = "Up/Down select · Enter buy, then Enter again at a station to switch · steam has a tender (InsertAfter)";
+        }
+
+        private void FillUpgrades()
+        {
+            SetHeaders("Upgrade", "Level", "Next price", "Effect", "", "");
+            for (int r = 0; r < Rows; r++)
+            {
+                if (r < market.UpgradeCount)
+                {
+                    var u = market.Upgrade(r);
+                    int lv = market.UpgradeLevel(r);
+                    SetRow(r, u.DisplayName, lv + " / " + u.Levels, lv >= u.Levels ? "max" : u.PriceFor(lv).ToString(), EffectText(u, lv), "", "");
+                }
+                else if (r < market.ShopRows)
+                {
+                    int row = r - market.UpgradeCount;
+                    int cargo = market.LicenseCargo(row);
+                    bool have = market.Licensed(cargo);
+                    SetRow(r, "License: " + market.CargoName(cargo), have ? "owned" : "", have ? "" : market.LicensePrice(row).ToString(),
+                           have ? "jobs open" : "unlocks jobs", "", "");
+                }
+                else ClearRow(r);
+            }
+            _highlight.gameObject.SetActive(market.ShopRows > 0);
+            _highlight.anchoredPosition = new Vector2(0f, RowY(market.Selected) + 6f);
+            _footer.text = "Up/Down select · Enter buy · upgrades are fitted at a station (stop first), licenses anywhere";
+        }
+
+        private static string EffectText(UpgradeDefinition u, int level)
+        {
+            float v = u.PerLevel * level;
+            switch (u.Kind)
+            {
+                case UpgradeKind.Engine: return "acceleration +" + Mathf.RoundToInt(v * 100f) + "%";
+                case UpgradeKind.Brakes: return "braking +" + Mathf.RoundToInt(v * 100f) + "%";
+                case UpgradeKind.Capacity: return "+" + Mathf.RoundToInt(v) + " wagons";
+                default: return "+" + Mathf.RoundToInt(v) + " km/h";
+            }
         }
 
         private void SetHeaders(string a, string b, string c, string d, string e, string f)
@@ -152,7 +197,7 @@ namespace TSim.Runtime.UI
         }
 
         // ------------------------------------------------------------ kurulum (bir kez)
-        private static float RowY(int r) => -110f - r * 34f;
+        private static float RowY(int r) => -150f - r * 46f;
 
         private void Build()
         {
@@ -161,38 +206,75 @@ namespace TSim.Runtime.UI
             var canvas = canvasGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 10;
+            canvasGo.AddComponent<GraphicRaycaster>();       // fare tıklamaları
             var scaler = canvasGo.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
-            _money = Label(canvasGo.transform, font, new Vector2(1f, 1f), new Vector2(-30f, -70f), 26, TextAnchor.UpperRight, 400f);
+            _money = Label(canvasGo.transform, font, new Vector2(1f, 1f), new Vector2(-30f, -70f), 28, TextAnchor.UpperRight, 600f);
 
             _panel = new GameObject("Panel");
             _panel.transform.SetParent(canvasGo.transform, false);
             var prt = _panel.AddComponent<RectTransform>();
             prt.anchorMin = prt.anchorMax = prt.pivot = new Vector2(0.5f, 0.5f);
-            prt.sizeDelta = new Vector2(1000f, 600f);
-            _panel.AddComponent<Image>().color = new Color(0.05f, 0.06f, 0.08f, 0.88f);
+            prt.sizeDelta = new Vector2(PanelW, PanelH);
+            _panel.AddComponent<Image>().color = new Color(0.05f, 0.06f, 0.08f, 0.9f);
+
+            // Sekmeler: tıklanabilir butonlar (Tab tuşu da çalışır)
+            _tabLabels = new Text[TabNames.Length];
+            _tabImages = new Image[TabNames.Length];
+            for (int i = 0; i < TabNames.Length; i++)
+            {
+                int tab = i;
+                var b = UiKit.Button(_panel.transform, Vector2.zero, new Vector2(240f, 56f), () => market.ClickTab(tab), out Text l);
+                var brt = (RectTransform)b.transform;
+                brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0f, 1f);
+                brt.anchoredPosition = new Vector2(20f + i * 252f, -20f);
+                l.text = TabNames[i];
+                l.fontSize = 28;
+                _tabLabels[i] = l;
+                _tabImages[i] = b.GetComponent<Image>();
+            }
+
+            // Satırlar: görünmez butonlar. Tıkla: seç; seçiliye tekrar tıkla: al / satın al.
+            for (int r = 0; r < Rows; r++)
+            {
+                int row = r;
+                var go = new GameObject("Satir");
+                go.transform.SetParent(_panel.transform, false);
+                var rrt = go.AddComponent<RectTransform>();
+                rrt.anchorMin = rrt.anchorMax = rrt.pivot = new Vector2(0.5f, 1f);
+                rrt.sizeDelta = new Vector2(PanelW - 40f, 44f);
+                rrt.anchoredPosition = new Vector2(0f, RowY(r) + 6f);
+                go.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0f);
+                var rb = go.AddComponent<Button>();
+                var cb = rb.colors;
+                cb.highlightedColor = new Color(1f, 1f, 1f, 0.08f);      // üstüne gelince hafif aydınlanır
+                cb.normalColor = Color.white;
+                rb.colors = cb;
+                rb.onClick.AddListener(() => market.ClickRow(_first + row));
+            }
 
             var hl = new GameObject("Selected");
             hl.transform.SetParent(_panel.transform, false);
             _highlight = hl.AddComponent<RectTransform>();
             _highlight.anchorMin = _highlight.anchorMax = _highlight.pivot = new Vector2(0.5f, 1f);
-            _highlight.sizeDelta = new Vector2(960f, 32f);
-            hl.AddComponent<Image>().color = new Color(0.25f, 0.45f, 0.8f, 0.45f);
+            _highlight.sizeDelta = new Vector2(PanelW - 40f, 44f);
+            var hli = hl.AddComponent<Image>();
+            hli.color = new Color(0.25f, 0.45f, 0.8f, 0.45f);
+            hli.raycastTarget = false;
 
-            _title = Label(_panel.transform, font, new Vector2(0f, 1f), new Vector2(20f, -20f), 26, TextAnchor.UpperLeft, 960f);
             _headers = new Text[Headers.Length];
             _cells = new Text[Rows, Headers.Length];
             for (int c = 0; c < Headers.Length; c++)
             {
-                _headers[c] = Label(_panel.transform, font, new Vector2(0f, 1f), new Vector2(20f + ColumnX[c], -70f), 20, TextAnchor.UpperLeft, 200f);
+                _headers[c] = Label(_panel.transform, font, new Vector2(0f, 1f), new Vector2(24f + ColumnX[c], -100f), 24, TextAnchor.UpperLeft, 260f);
                 _headers[c].color = new Color(0.7f, 0.8f, 1f);
                 for (int r = 0; r < Rows; r++)
-                    _cells[r, c] = Label(_panel.transform, font, new Vector2(0f, 1f), new Vector2(20f + ColumnX[c], RowY(r)), 20, TextAnchor.UpperLeft, 200f);
+                    _cells[r, c] = Label(_panel.transform, font, new Vector2(0f, 1f), new Vector2(24f + ColumnX[c], RowY(r)), 26, TextAnchor.UpperLeft, 260f);
             }
-            _footer = Label(_panel.transform, font, new Vector2(0f, 0f), new Vector2(20f, 16f), 17, TextAnchor.LowerLeft, 960f);
+            _footer = Label(_panel.transform, font, new Vector2(0f, 0f), new Vector2(24f, 18f), 21, TextAnchor.LowerLeft, PanelW - 48f);
             _panel.SetActive(false);
         }
 
@@ -205,6 +287,7 @@ namespace TSim.Runtime.UI
             rt.anchoredPosition = pos;
             rt.sizeDelta = new Vector2(width, size + 12f);
             var text = go.AddComponent<Text>();
+            text.raycastTarget = false;     // yazı fare tıklamasını satıra bıraksın
             text.font = font;
             text.fontSize = size;
             text.alignment = align;
