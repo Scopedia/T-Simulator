@@ -12,7 +12,9 @@ namespace TSim.Simulation
         public const float TurnDistance = 35f;   // dugume bu kadar kala viraja girilir (m)
         public const float BogieHalf = 7f;       // govde ortasindan on/arka bojiye (m)
         private const float StraightAngle = 20f; // bundan kucuk sapma: viraj gerekmez (derece)
-        public const float MaxTurnAngle = 100f;  // bundan buyuk: geri donus, secilmez (derece); GPS de bunu kullanir
+        public const float MaxTurnAngle = 115f;  // bundan buyuk: geri donus, secilmez (derece); GPS de bunu kullanir.
+                                                 // Keskin makaslar (100-115°) girilebilir ama güvenli hızları düşük.
+        public const float LateralAccel = 3f;    // virajda devrilmeden dayanılan yanal ivme (m/s²): v = √(a·r)
         private const int CurvePoints = 25;
 
         private readonly RailNetwork _net;
@@ -42,6 +44,26 @@ namespace TSim.Simulation
         public bool NoseTowardB => _noseFirst ? _mover.Forward : !_mover.Forward;
         public bool OnCurve => _onCurve;
         public float Speed => _mover.Speed;
+
+        /// <summary>Şu anki kavşak virajının güvenli hızı (m/s); virajda değilse sonsuz.</summary>
+        public float CurveSafeSpeed => _onCurve ? _curveSafe : float.PositiveInfinity;
+        private float _curveSafe;
+
+        /// <summary>Yarıçapı r olan virajın güvenli hızı: v = √(a·r). Bunun üstünde tren raydan çıkar.</summary>
+        public static float SafeSpeed(float radius) => MathF.Sqrt(LateralAccel * MathF.Max(radius, 1f));
+
+        /// <summary>
+        /// Öndeki makasta seçili hatta geçerken girilecek virajın güvenli hızı (HUD uyarısı için).
+        /// Viraj yoksa ya da makas uzaksa (&gt; 'lookAhead' m) sonsuz döner. Bellek ayırmaz.
+        /// </summary>
+        public float UpcomingSafeSpeed(float lookAhead, out float distance)
+        {
+            distance = RemainingOnPath - TurnDistance;
+            if (_onCurve || distance > lookAhead) return float.PositiveInfinity;
+            int next = PickLink(NodeAhead, out _, out float angle);
+            if (next < 0 || MathF.Abs(angle) < StraightAngle) return float.PositiveInfinity;
+            return SafeSpeed(TurnDistance / MathF.Tan(MathF.Abs(angle) * 0.5f * (MathF.PI / 180f)));
+        }
         public float SpeedKmh => _mover.SpeedKmh;
 
         /// <summary>GPS'in onerdigi, siradaki dugumde girilecek hat (-1: yok). A/D secimi bunu ezer.</summary>
@@ -159,6 +181,7 @@ namespace TSim.Simulation
             StartDirection(next, fromStart, 1f, out float ox, out float oz);
             float turn = MathF.Atan2(hx * oz - hz * ox, hx * ox + hz * oz);   // + sol, - sag (radyan)
             float radius = remaining / MathF.Tan(MathF.Abs(turn) * 0.5f);
+            _curveSafe = SafeSpeed(radius);
             float side = MathF.Sign(turn);
             float cx = px - hz * radius * side, cz = pz + hx * radius * side;
             float rx = px - cx, rz = pz - cz;

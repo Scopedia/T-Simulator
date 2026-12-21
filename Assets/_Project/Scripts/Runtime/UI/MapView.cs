@@ -29,6 +29,9 @@ namespace TSim.Runtime.UI
 
         private RectTransform _mini, _full, _fullMap, _trainMarker, _destMarker, _miniArrow;
         private RawImage _miniBase, _miniRoute;
+        private float _drawnAt;                 // rota çizilirken trenin hattaki yeri
+        private int _drawnEdge = -1;
+        private const float RedrawEvery = 150f; // m
         private Vector2 _fullSize;
 
         private void Start()
@@ -93,7 +96,7 @@ namespace TSim.Runtime.UI
                 string kind = map.Edges[e].Kind;
                 Color32 col = kind == "eski" ? new Color32(150, 110, 80, 255)
                             : kind == "ana" ? new Color32(40, 40, 46, 255) : new Color32(70, 70, 78, 255);
-                PlotLine(px, world.Line(e), kind == "ana" ? 1.6f : 1.1f, col);
+                PlotLine(px, world.Line(e), 0f, world.Line(e).Length, kind == "ana" ? 1.6f : 1.1f, col);
             }
 
             // istasyonlar: beyaz nokta, koyu cerceve; makaslar kucuk gri
@@ -113,20 +116,39 @@ namespace TSim.Runtime.UI
         private void DrawRoute()
         {
             for (int i = 0; i < _routeBuf.Length; i++) _routeBuf[i] = Clear;
-            if (train.Destination >= 0 && train.RouteCount >= 0)
+            var f = train.Follower;
+            if (train.Destination >= 0 && train.RouteCount >= 0 && f != null)
             {
-                PlotLine(_routeBuf, train.World.Line(train.CurrentEdge), 2.6f, RouteColor);
+                int cur = train.CurrentEdge;
                 for (int i = 0; i < train.RouteCount; i++)
-                    PlotLine(_routeBuf, train.World.Line(train.RouteEdge(i)), 2.6f, RouteColor);
+                {
+                    int e = train.RouteEdge(i);
+                    if (i == 0 && e == cur) continue;                  // "geri dön": aynı hat, aşağıda parça olarak
+                    var l = train.World.Line(e);
+                    PlotLine(_routeBuf, l, 0f, l.Length, 2.6f, RouteColor);
+                }
+                // Üstünde durduğumuz hat: sadece trenden rotanın gittiği uca kadar (tamamı değil).
+                var line = train.World.Line(cur);
+                if (f.OnCurve) PlotLine(_routeBuf, line, 0f, line.Length, 2.6f, RouteColor);
+                else
+                {
+                    float d = f.DistanceFromA;
+                    bool towardB = train.ShouldTurnBack ? !f.PathTowardB : f.PathTowardB;
+                    if (towardB) PlotLine(_routeBuf, line, d, line.Length, 2.6f, RouteColor);
+                    else PlotLine(_routeBuf, line, 0f, d, 2.6f, RouteColor);
+                }
+                _drawnAt = f.DistanceFromA;
+                _drawnEdge = cur;
             }
             _routeTex.SetPixels32(_routeBuf);
             _routeTex.Apply(false);
         }
 
-        private void PlotLine(Color32[] buf, TSim.Simulation.Polyline2D line, float radius, Color32 col)
+        // Çizginin [from, to] metre arası.
+        private void PlotLine(Color32[] buf, TSim.Simulation.Polyline2D line, float from, float to, float radius, Color32 col)
         {
             float step = _world.width / TexWidth * 0.5f;          // yarim piksel adim: bosluk kalmasin
-            for (float s = 0f; s <= line.Length; s += step)
+            for (float s = from; s <= to; s += step)
             {
                 line.Sample(s, out float x, out float z, out _, out _);
                 WorldToPixel(x, z, out float cx, out float cy);
@@ -170,7 +192,11 @@ namespace TSim.Runtime.UI
                 _mini.gameObject.SetActive(!open);
             }
 
-            if (train.RouteVersion != _drawnVersion)
+            // Rota değişince ya da tren üstündeki hatta 150 m ilerleyince (arkada kalan parça silinsin) yeniden çiz.
+            var fol = train.Follower;
+            bool moved = fol != null && !fol.OnCurve && train.CurrentEdge == _drawnEdge
+                         && Mathf.Abs(fol.DistanceFromA - _drawnAt) > RedrawEvery;
+            if (train.RouteVersion != _drawnVersion || moved)
             {
                 _drawnVersion = train.RouteVersion;
                 DrawRoute();

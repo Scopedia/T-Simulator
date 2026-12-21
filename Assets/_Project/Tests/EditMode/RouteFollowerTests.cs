@@ -46,6 +46,28 @@ namespace TSim.Tests
         }
 
         [Test]
+        public void SharpCurve_HasLowSafeSpeed_AndIsAnnounced()
+        {
+            var f = new RouteFollower(Cross(), 0, 700f, true, 30f, 2f, 3f, 0.1f);
+            f.ToggleChoice(1);                                                     // sağa: 90 derece
+            for (int i = 0; i < 40; i++) f.Drive(false, false, 0.05f);
+            float ahead = f.UpcomingSafeSpeed(400f, out float dist);               // makas 300 m önde
+            Assert.Less(ahead, 15f);                                               // ~10 m/s (37 km/s)
+            Assert.Greater(dist, 0f);
+            for (int i = 0; i < 2000 && !f.OnCurve; i++) f.Drive(true, false, 0.05f);
+            Assert.IsTrue(f.OnCurve);
+            Assert.AreEqual(ahead, f.CurveSafeSpeed, 1.5f);                        // tahmin ≈ gerçek viraj
+            Assert.AreEqual(RouteFollower.SafeSpeed(35f), f.CurveSafeSpeed, 1.5f); // r ≈ 35 m: √(3·35)
+        }
+
+        [Test]
+        public void Straight_HasNoCurveWarning()
+        {
+            var f = new RouteFollower(Cross(), 0, 700f, true, 30f, 2f, 3f, 0.1f);  // seçim yok: düz devam
+            Assert.IsTrue(float.IsPositiveInfinity(f.UpcomingSafeSpeed(400f, out _)));
+        }
+
+        [Test]
         public void NoChoice_GoesStraight()
         {
             var f = StartSouth(Cross());

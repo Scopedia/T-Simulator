@@ -155,6 +155,7 @@ namespace TSim.Runtime.Train
             _trail.Reset(0f, _lastX, _lastZ);
             _extender = new TrailExtender(_train.Network, _train.StartEdge, _train.StartDistance, !_train.StartTowardB);
             Extend(-400f);
+            _train.SeedHistory(_extender);  // vagonlu geri manevrada lok vagonların hattına girsin
             Place();
         }
 
@@ -174,6 +175,7 @@ namespace TSim.Runtime.Train
             _trail.Reset(0f, _lastX, _lastZ);
             _extender = new TrailExtender(_train.Network, _train.StartEdge, _train.StartDistance, !_train.StartTowardB);
             Extend(-400f);
+            _train.SeedHistory(_extender);  // vagonlu geri manevrada lok vagonların hattına girsin
 
             // Istasyon peronlari
             int n = 0;

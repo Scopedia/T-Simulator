@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-
 namespace TSim.Simulation
 {
     // Bir dugumden (istasyon/kavsak) cikan tek bir baglanti.
@@ -19,6 +17,25 @@ namespace TSim.Simulation
         }
     }
 
+    /// <summary>
+    /// Bir düğümün hatlarına KOPYALAMADAN bakış: dizi + kaç eleman dolu. Struct, bellek ayırmaz.
+    /// links.Count ve links[i] ile gezilir (önceki IReadOnlyList ile aynı kullanım).
+    /// </summary>
+    public readonly struct RailLinks
+    {
+        private readonly RailLink[] _items;
+        private readonly int _count;
+
+        public RailLinks(RailLink[] items, int count)
+        {
+            _items = items;
+            _count = count;
+        }
+
+        public int Count => _count;
+        public RailLink this[int i] => _items[i];
+    }
+
     // Demiryolu agi: KOMSULUK LISTESI (adjacency list) ile tutulan yonsuz graf.
     // Her dugum icin bir liste var; listede o dugumden cikan hatlar (RailLink) duruyor.
     //
@@ -28,45 +45,66 @@ namespace TSim.Simulation
     // Neden matris degil de liste? Haritada 16 dugum var ama her dugumden 2-5 hat cikiyor.
     // Matris 16x16 = 256 hucre tutar, cogu bos. Liste sadece gercekten var olan hatlari tutar:
     // bellek O(V + E). Bir dugumun komsularini gezmek de O(derece) - matriste O(V) olurdu.
+    //
+    // Liste .NET'in List<T>'i DEGIL, kendi dizimiz: her dugumun bir RailLink[] dizisi ve dolu sayisi var.
+    // Dizi dolunca iki katina buyur (ArrayStack'teki gibi) -> ekleme amortized O(1).
     public sealed class RailGraph
     {
-        private readonly List<RailLink>[] _adjacency;
+        private const int StartCapacity = 4;       // cogu dugumde 2-5 hat var
 
-        public int NodeCount => _adjacency.Length;
+        private readonly RailLink[][] _links;      // dugum -> hat dizisi
+        private readonly int[] _counts;            // dugum -> dizide kac hat dolu
+
+        public int NodeCount => _links.Length;
 
         public RailGraph(int nodeCount)
         {
-            _adjacency = new List<RailLink>[nodeCount];
+            _links = new RailLink[nodeCount][];
+            _counts = new int[nodeCount];
             for (int i = 0; i < nodeCount; i++)
-                _adjacency[i] = new List<RailLink>();
+                _links[i] = new RailLink[StartCapacity];
         }
 
-        // Bir dugumden cikan butun hatlar.
-        public IReadOnlyList<RailLink> Links(int node) => _adjacency[node];
+        // Bir dugumden cikan butun hatlar (kopyalamadan).
+        public RailLinks Links(int node) => new RailLinks(_links[node], _counts[node]);
 
-        
+        // Hat iki yonlu: iki ucun listesine de eklenir. O(1) amortized.
         public void AddEdge(int edge, int a, int b, float length)
         {
-            _adjacency[a].Add(new RailLink(edge, b, true, length));
-            _adjacency[b].Add(new RailLink(edge, a, false, length));
+            Add(a, new RailLink(edge, b, true, length));
+            Add(b, new RailLink(edge, a, false, length));
         }
 
-        
         public int Degree(int node)
         {
-            var liste = _adjacency[node];
-            int kac = liste.Count;
+            int kac = _counts[node];
             return kac;
         }
-       
+
         public int FindEdge(int a, int b)
         {
-            foreach (var link in _adjacency[a])
+            var liste = _links[a];
+            for (int i = 0; i < _counts[a]; i++)
             {
-                if (link.To == b )
-                    return link.Edge ;
+                if (liste[i].To == b)
+                    return liste[i].Edge;
             }
             return -1;
+        }
+
+        // Dugumun dizisine bir hat ekle; doluysa diziyi iki katina buyut (eskileri kopyala).
+        private void Add(int node, RailLink link)
+        {
+            var arr = _links[node];
+            int n = _counts[node];
+            if (n == arr.Length)
+            {
+                var bigger = new RailLink[arr.Length * 2];
+                for (int i = 0; i < n; i++) bigger[i] = arr[i];
+                _links[node] = arr = bigger;
+            }
+            arr[n] = link;
+            _counts[node] = n + 1;
         }
     }
 }

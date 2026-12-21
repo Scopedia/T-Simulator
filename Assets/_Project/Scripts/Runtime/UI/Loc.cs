@@ -12,7 +12,8 @@ namespace TSim.Runtime.UI
         Station, StartStation, Language, LanguageName, Controls,
         FirstJob, Paused, Resume, MainMenu,
         Next, Destination, NoDestination, NoRoute, TurnBack,
-        SwitchLeft, SwitchStraight, SwitchRight, GearReverse, GearForward, Wagons,
+        SwitchLeft, SwitchStraight, SwitchRight, GearReverse, GearForward, Wagons, CurveAhead,
+        Pickup, TurnForward,
         Count   // en sonda kalsın: tablo uzunluğu kontrolü için
     }
 
@@ -35,7 +36,8 @@ namespace TSim.Runtime.UI
             "Next: ", "Destination: ", "No destination  (G to choose)", "No route: you need to turn back",
             "Shorter route behind: stop and reverse (S)",
             "Switch: LEFT  (A / D)", "Switch: STRAIGHT  (A / D)", "Switch: RIGHT  (A / D)", "REVERSE", "FORWARD",
-            "Wagons: ",
+            "Wagons: ", "Sharp switch ahead: max ",
+            "Pick up at: ", "Shorter route ahead: stop and go forward (W)",
         };
 
         private static readonly string[] Turkish =
@@ -48,7 +50,8 @@ namespace TSim.Runtime.UI
             "Sıradaki: ", "Hedef: ", "Hedef yok  (G ile seç)", "Rota yok: geri dönmen gerek",
             "Kısa yol arkada: dur ve geri git (S)",
             "Makas: SOL  (A / D)", "Makas: DÜZ  (A / D)", "Makas: SAĞ  (A / D)", "GERİ", "İLERİ",
-            "Vagon: ",
+            "Vagon: ", "Keskin makas: en fazla ",
+            "Yükleme: ", "Kısa yol önde: dur ve ileri git (W)",
         };
 
         private static bool _loaded;
