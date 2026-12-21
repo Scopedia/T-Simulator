@@ -128,6 +128,14 @@ namespace TSim.Simulation
         private float _s;           // hatta A ucundan mesafe
         private float _dir;         // +1: B'ye dogru, -1: A'ya dogru
         private float _hx, _hz;     // gidis yonu
+        private readonly int[] _passed = new int[16];
+
+        /// <summary>
+        /// İzi uzatırken geçilen hatlar (en yakından uzağa). Vagonlu geri manevrada lokomotif bu hatları
+        /// izlesin diye TrainController bunları "geldiğimiz hatlar" yığınına koyar.
+        /// </summary>
+        public int PassedCount { get; private set; }
+        public int Passed(int i) => _passed[i];
         private float _x, _z;
         private bool _deadEnd;
 
@@ -192,6 +200,7 @@ namespace TSim.Simulation
                 if (dot > bestDot) { bestDot = dot; best = link.Edge; bestFromStart = link.FromStart; }
             }
             if (best < 0) return false;
+            if (PassedCount < _passed.Length) _passed[PassedCount++] = best;   // vagonların izindeki hatlar
             _edge = best;
             _dir = bestFromStart ? 1f : -1f;
             return true;

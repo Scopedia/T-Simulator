@@ -30,6 +30,9 @@ namespace TSim.Runtime.Train
 
         public int Recorded => _history == null ? 0 : _history.Count;
 
+        /// <summary>Geçmişi sil (raydan çıkınca: R ile geri alınmasın).</summary>
+        public void Clear() => _history?.Clear();
+
         private void Awake()
         {
             _train = GetComponent<TrainController>();
@@ -40,7 +43,7 @@ namespace TSim.Runtime.Train
         private void Update()
         {
             var f = _train.Follower;
-            if (f == null || !_consist.Ready || GameSession.MenuOpen) return;
+            if (f == null || !_consist.Ready || GameSession.MenuOpen || _train.IsDerailed) return;   // raydan çıkınca kayıt yok
             var kb = Keyboard.current;
             bool held = kb != null && kb.rKey.isPressed;
 

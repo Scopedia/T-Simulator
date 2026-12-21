@@ -20,14 +20,22 @@ namespace TSim.Runtime.UI
         private string[] _clockTexts;      // "00:00" ... "23:59"
         private string[] _nextTexts;       // "Siradaki: Merkez" ...
         private string[] _destTexts;       // "Hedef: Liman  (G)" ...
+        private string[] _pickTexts;       // "Yükleme: Liman  (G)" (iş alındı, yük henüz alınmadı)
         private string[] _kmTexts;         // "0.0 km" ... "99.9 km"
         // Dile bağlı yazılar: Loc'tan, dil değişince Rebuild ile bir kez yeniden kurulur.
-        private string _noDestText, _noRouteText, _turnBackText;
+        private string _noDestText, _noRouteText, _turnBackText, _turnForwardText;
         private const string FarText = "100+ km";
         private readonly string[] _switchTexts = new string[3];
         private readonly string[] _gearTexts = new string[2];
 
-        private Text _speed, _gear, _next, _switch, _time, _dest, _km, _wagons, _status;
+        private Text _speed, _gear, _next, _switch, _time, _dest, _km, _wagons, _status, _curve, _log;
+        private string[] _curveTexts;      // "Keskin makas: en fazla 47 km/s" (0..MaxKmh), dil değişince kurulur
+        private int _lastSafe = -2;
+        private bool _lastOver;
+        private TelegraphFeed _feed;
+        private readonly string[] _logLines = new string[4];
+        private static readonly Color CurveWarn = new Color(1f, 0.8f, 0.2f), CurveDanger = new Color(1f, 0.25f, 0.2f);
+        private const float CurveLookAhead = 300f;   // m: makasa bu kadar kala uyar
         private TrainConsist _consist;
         private string[] _wagonTexts;      // "Vagon: 3/12  (E bagla, Q birak)" ...
         private int _lastWagons = -1;
@@ -60,6 +68,8 @@ namespace TSim.Runtime.UI
             _km = Label(canvasGo.transform, font, new Vector2(0f, 1f), new Vector2(30f, -144f), 24, TextAnchor.UpperLeft);
             _wagons = Label(canvasGo.transform, font, new Vector2(0f, 1f), new Vector2(30f, -190f), 24, TextAnchor.UpperLeft);
             _status = Label(canvasGo.transform, font, new Vector2(0.5f, 0f), new Vector2(0f, 120f), 30, TextAnchor.LowerCenter);
+            _curve = Label(canvasGo.transform, font, new Vector2(0f, 1f), new Vector2(30f, -230f), 28, TextAnchor.UpperLeft);
+            _log = Label(canvasGo.transform, font, new Vector2(0.5f, 1f), new Vector2(0f, -30f), 24, TextAnchor.UpperCenter);
 
             _kmTexts = new string[1000];
             for (int i = 0; i < _kmTexts.Length; i++) _kmTexts[i] = (i / 10) + "." + (i % 10) + " km";
@@ -70,11 +80,26 @@ namespace TSim.Runtime.UI
             // Istasyon adlari dunya kurulduktan sonra belli olur; bir kez hazirlanir.
             if (train == null) return;
             _consist = train.GetComponent<TrainConsist>();
+            _feed = train.GetComponent<TelegraphFeed>();
+            if (_feed != null) _feed.Posted += OnPosted;     // telsiz mesajları (C# olayı)
             Rebuild();
             Loc.Changed += Rebuild;
         }
 
-        private void OnDestroy() => Loc.Changed -= Rebuild;
+        private void OnDestroy()
+        {
+            Loc.Changed -= Rebuild;
+            if (_feed != null) _feed.Posted -= OnPosted;
+        }
+
+        // Yeni telsiz mesajı: son mesajları alt alta yaz (sadece mesaj gelince, her karede değil).
+        private void OnPosted(string _)
+        {
+            int n = _feed.CopyTo(_logLines);
+            string text = "";
+            for (int i = 0; i < n; i++) text += (i == 0 ? "" : "\n") + _logLines[i];
+            _log.text = text;
+        }
 
         // Bütün hazır yazılar, seçili dilde. Başta ve dil değişince bir kez (Update'te değil).
         private void Rebuild()
@@ -82,6 +107,7 @@ namespace TSim.Runtime.UI
             _noDestText = Loc.T(Txt.NoDestination);
             _noRouteText = Loc.T(Txt.NoRoute);
             _turnBackText = Loc.T(Txt.TurnBack);
+            _turnForwardText = Loc.T(Txt.TurnForward);
             _switchTexts[0] = Loc.T(Txt.SwitchLeft);
             _switchTexts[1] = Loc.T(Txt.SwitchStraight);
             _switchTexts[2] = Loc.T(Txt.SwitchRight);
@@ -95,11 +121,16 @@ namespace TSim.Runtime.UI
             }
             _nextTexts = new string[train.NodeCount];
             _destTexts = new string[train.NodeCount];
+            _pickTexts = new string[train.NodeCount];
             for (int i = 0; i < _nextTexts.Length; i++)
             {
                 _nextTexts[i] = Loc.T(Txt.Next) + train.NodeName(i);
                 _destTexts[i] = Loc.T(Txt.Destination) + train.NodeName(i) + "  (G)";
+                _pickTexts[i] = Loc.T(Txt.Pickup) + train.NodeName(i) + "  (G)";
             }
+            _curveTexts = new string[MaxKmh + 1];
+            for (int i = 0; i <= MaxKmh; i++) _curveTexts[i] = Loc.T(Txt.CurveAhead) + i + " km/h";
+            _lastSafe = -2;
             // Ekrandakiler yeni dilde yeniden yazılsın
             _lastWagons = -1; _lastNode = -1; _lastChoice = 2; _lastGear = -1; _lastDest = -2; _lastTenths = -2;
         }
@@ -120,18 +151,32 @@ namespace TSim.Runtime.UI
 
                 if (f.Choice != _lastChoice) { _lastChoice = f.Choice; _switch.text = _switchTexts[f.Choice + 1]; }
 
+                // Keskin makas uyarısı: öndeki (ya da içinde olduğumuz) virajın güvenli hızı. Hızlıysan kırmızı.
+                float safe = f.OnCurve ? f.CurveSafeSpeed : f.UpcomingSafeSpeed(CurveLookAhead, out _);
+                int safeK = float.IsInfinity(safe) ? -1 : Mathf.Clamp(Mathf.RoundToInt(safe * 3.6f), 0, MaxKmh);
+                if (safeK >= 0 && f.SpeedKmh < safeK * 0.7f) safeK = -1;          // yavaşsan uyarmaya gerek yok
+                bool over = safeK >= 0 && f.SpeedKmh > safeK;
+                if (safeK != _lastSafe || over != _lastOver)
+                {
+                    _lastSafe = safeK;
+                    _lastOver = over;
+                    _curve.text = safeK < 0 ? "" : _curveTexts[safeK];
+                    _curve.color = over ? CurveDanger : CurveWarn;
+                }
+
                 // GPS: hedef ve kalan mesafe (0.1 km adimla; sadece degisince yazilir)
                 int dest = train.Destination;
-                if (dest != _lastDest && _destTexts != null)
+                int destKey = dest < 0 ? -1 : train.DestinationIsPickup ? dest + 10000 : dest;
+                if (destKey != _lastDest && _destTexts != null)
                 {
-                    _lastDest = dest;
-                    _dest.text = dest < 0 ? _noDestText : _destTexts[dest];
+                    _lastDest = destKey;
+                    _dest.text = dest < 0 ? _noDestText : train.DestinationIsPickup ? _pickTexts[dest] : _destTexts[dest];
                 }
-                int tenths = dest < 0 ? -1 : !train.HasRoute ? -3 : train.ShouldTurnBack ? -4 : Mathf.Min(1000, Mathf.RoundToInt(train.RemainingToDestination / 100f));
+                int tenths = dest < 0 ? -1 : !train.HasRoute ? -3 : train.ShouldTurnBack ? (train.Reversing ? -5 : -4) : Mathf.Min(1000, Mathf.RoundToInt(train.RemainingToDestination / 100f));
                 if (tenths != _lastTenths)
                 {
                     _lastTenths = tenths;
-                    _km.text = tenths == -1 ? "" : tenths == -3 ? _noRouteText : tenths == -4 ? _turnBackText : tenths >= 1000 ? FarText : _kmTexts[tenths];
+                    _km.text = tenths == -1 ? "" : tenths == -3 ? _noRouteText : tenths == -4 ? _turnBackText : tenths == -5 ? _turnForwardText : tenths >= 1000 ? FarText : _kmTexts[tenths];
                 }
             }
 

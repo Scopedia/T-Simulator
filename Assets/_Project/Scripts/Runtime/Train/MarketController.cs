@@ -205,7 +205,7 @@ namespace TSim.Runtime.Train
                 if (_board[i].State == JobState.Taken || _board[i].State == JobState.Loaded) taken += _board[i].Wagons;
             if (taken + job.Wagons > _consist.MaxWagons) { _consist.Tell("Not enough room on the train"); return; }
             job.State = JobState.Taken;
-            _train.SetDestination(job.From);
+            _train.SetDestination(job.From, true);
             _consist.Tell("Job taken: stop at " + StationName(job.From) + ", the wagons couple automatically");
             Refresh();
             AutoService();                                   // zaten oradaysak hemen yükle
@@ -330,6 +330,27 @@ namespace TSim.Runtime.Train
             else
                 _consist.Tell("Stop on a straight track first");
             Changed();
+        }
+
+        /// <summary>
+        /// Raydan çıkma: ceza kes (para eksiye düşmez), trendeki (alınmış / yüklenmiş) işler iptal, vagonları gider.
+        /// İptal olan işler panoya geri döner. Kaç iş kaybedildiğini döndürür.
+        /// </summary>
+        public int FailJobsOnTrain(int penalty)
+        {
+            Money = Mathf.Max(0, Money - penalty);
+            int lost = 0;
+            for (int i = 0; i < _board.Count; i++)
+            {
+                var job = _board[i];
+                if (job.State != JobState.Taken && job.State != JobState.Loaded) continue;
+                if (job.State == JobState.Loaded) _consist.DeliverJob(job.Id);   // vagonlar trenden ayrılır
+                job.State = JobState.Open;
+                lost++;
+            }
+            _train.SetDestination(-1);
+            Changed();
+            return lost;
         }
 
         // ------------------------------------------------------------ fare (MarketView'dan)

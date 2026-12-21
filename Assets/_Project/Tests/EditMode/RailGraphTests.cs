@@ -48,6 +48,18 @@ namespace TSim.Tests
         }
 
         [Test]
+        public void ManyLinks_ArrayGrows()
+        {
+            var g = new RailGraph(8);           // dugum 0'dan 7 hat: dizi 4'ten 8'e buyumeli
+            for (int i = 1; i < 8; i++) g.AddEdge(i - 1, 0, i, 10f * i);
+            Assert.AreEqual(7, g.Degree(0));
+            var links = g.Links(0);
+            Assert.AreEqual(7, links.Count);
+            for (int i = 0; i < 7; i++) Assert.AreEqual(i + 1, links[i].To);   // sira korunur
+            Assert.AreEqual(6, g.FindEdge(0, 7));
+        }
+
+        [Test]
         public void FindEdge_ReturnsMinusOneWhenMissing()
         {
             var g = Triangle();

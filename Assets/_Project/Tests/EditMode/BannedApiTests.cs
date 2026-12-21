@@ -42,6 +42,28 @@ namespace TSim.Tests
             Assert.IsEmpty(found.ToString(), "Yasak API kullanimi:\n" + found);
         }
 
+        // Çekirdek (Collections + Simulation) .NET koleksiyonu da kullanmaz: hepsi kendi yapılarımız.
+        // (Runtime'daki WorldBuilder haritayı bir kez kurarken List kullanıyor: bilinen teknik borç.)
+        private static readonly string CoreBcl = @"(?<![A-Za-z0-9_])(List|Dictionary|HashSet)<";
+
+        [Test]
+        public void CoreCode_UsesOnlyOwnCollections()
+        {
+            var found = new System.Text.StringBuilder();
+            foreach (string dir in new[] { "Collections", "Simulation" })
+            {
+                string root = Path.Combine(Application.dataPath, "_Project", "Scripts", dir);
+                foreach (var file in Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories))
+                {
+                    var lines = File.ReadAllLines(file);
+                    for (int i = 0; i < lines.Length; i++)
+                        if (Regex.IsMatch(StripComment(lines[i]), CoreBcl))
+                            found.AppendLine($"{Path.GetFileName(file)}:{i + 1}  ->  {lines[i].Trim()}");
+                }
+            }
+            Assert.IsEmpty(found.ToString(), "Çekirdekte .NET koleksiyonu:\n" + found);
+        }
+
         [Test]
         public void Scanner_CatchesBannedCall()
         {

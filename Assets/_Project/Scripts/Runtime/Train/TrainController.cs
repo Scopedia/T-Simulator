@@ -1,3 +1,4 @@
+using System;
 using TSim.Runtime.Core;
 using TSim.Runtime.World;
 using TSim.Simulation;
@@ -46,6 +47,10 @@ namespace TSim.Runtime.Train
         public LocomotiveDefinition Locomotive => locomotive;
         public string NodeName(int node) => world.Map.Nodes[node].Name;
         public int NodeCount => world.Map.Nodes.Length;
+        /// <summary>Hedef, yükün alınacağı istasyon mu (HUD "Yükleme:" yazar) yoksa teslim yeri mi.</summary>
+        public bool DestinationIsPickup { get; private set; }
+        /// <summary>Tren şu an geri geri mi gidiyor (HUD "geri dön" yazısını buna göre seçer).</summary>
+        public bool Reversing => !_follower.NoseFirst;
         public int Destination => _destIndex < 0 ? -1 : _destinations[_destIndex];
         public bool HasRoute => Destination >= 0 && _routeCount >= 0;
         /// <summary>Hedefe kalan mesafe (m): bu hattin kalani + onumuzdeki dugumden hedefe.</summary>
@@ -68,8 +73,9 @@ namespace TSim.Runtime.Train
         private int _facedFor = -1;
 
         /// <summary>GPS hedefini bir istasyona ayarla (iş alınınca). -1: hedefi kaldır.</summary>
-        public void SetDestination(int node)
+        public void SetDestination(int node, bool pickup = false)
         {
+            DestinationIsPickup = node >= 0 && pickup;
             _destIndex = -1;
             for (int i = 0; i < _destinations.Length; i++) if (_destinations[i] == node) _destIndex = i;
             _plannedFrom = -1;                                // yeniden hesapla
@@ -86,6 +92,70 @@ namespace TSim.Runtime.Train
         private void Awake()
         {
             if (GetComponent<TimeRewind>() == null) gameObject.AddComponent<TimeRewind>();   // R: geri sarma
+            if (GetComponent<TelegraphFeed>() == null) gameObject.AddComponent<TelegraphFeed>();
+            if (GetComponent<RailEvents>() == null) gameObject.AddComponent<RailEvents>();   // raydan çıkma, olaylar
+        }
+
+        // ------------------------------------------------------------ raydan çıkma
+        /// <summary>Tren raydan çıktı: (hız km/s, virajın güvenli hızı km/s). RailEvents dinler.</summary>
+        public event Action<int, int> Derailed;
+        public bool IsDerailed { get; private set; }
+        private const float DerailTilt = 28f;            // devrilme görüntüsü (derece)
+        private const float DerailFactor = 1.5f;         // güvenli hızın %50 üstü: raydan çıkar (HUD üstünde kırmızı uyarır)
+
+        private void Derail()
+        {
+            IsDerailed = true;
+            int speed = Mathf.RoundToInt(_follower.SpeedKmh);
+            int safe = Mathf.RoundToInt(_follower.CurveSafeSpeed * 3.6f);
+            if (_model != null) _model.transform.localRotation *= Quaternion.Euler(0f, 0f, DerailTilt);
+            Derailed?.Invoke(speed, safe);
+        }
+
+        /// <summary>Raydan çıktıktan sonra: treni istasyonun peronuna koy (RailEvents çağırır).</summary>
+        public void Respawn(int station)
+        {
+            if (!world.StationSite(station, out int edge, out float s)) return;
+            StartEdge = edge;
+            StartDistance = s;
+            StartTowardB = world.Map.Edges[edge].A == station;
+            _follower = MakeFollower(edge, s, StartTowardB);
+            while (_history.TryPop(out _)) { }
+            _lastEdge = -1;
+            _plannedFrom = -1;
+            if (_model != null) _model.transform.localRotation *= Quaternion.Euler(0f, 0f, -DerailTilt);
+            IsDerailed = false;
+            ApplyPose(true);
+            if (_consist != null) _consist.RestartTrail();
+        }
+
+        /// <summary>
+        /// Başlangıçta vagonların arkadaki izi (TrailExtender) hangi hatlardan geçiyorsa "geldiğimiz hatlar"
+        /// yığınına onları koy: vagonluyken geri giden lokomotif vagonların durduğu hatlara girsin, ayrılmasınlar.
+        /// En uzaktaki önce Push edilir, en yakındaki en üstte kalır.
+        /// </summary>
+        public void SeedHistory(TrailExtender trail)
+        {
+            while (_history.TryPop(out _)) { }
+            for (int i = trail.PassedCount - 1; i >= 0; i--) _history.Push(trail.Passed(i));
+            _lastEdge = _follower.Edge;
+        }
+
+        /// <summary>Trene en yakın istasyon (makas değil). O(düğüm sayısı).</summary>
+        public int NearestStation()
+        {
+            var nodes = world.Map.Nodes;
+            Vector3 p = transform.position;
+            int best = startStation;
+            float bestD = float.MaxValue;
+            for (int i = 0; i < _destinations.Length; i++)
+            {
+                var n = nodes[_destinations[i]];
+                float dx = n.X - p.x, dz = n.Z - p.z;
+                float d = dx * dx + dz * dz;
+                if (d < bestD) { bestD = d; best = _destinations[i]; }
+            }
+            return best;
         }
 
         private void Start()
@@ -160,10 +230,7 @@ namespace TSim.Runtime.Train
             if (def == null || def == locomotive || !CanRefit) return false;
             locomotive = def;
             if (_model != null) Destroy(_model);
-            var rot = transform.rotation;
-            transform.rotation = Quaternion.identity;                 // model ölçümü düz duruşta yapılır
-            SpawnModel();
-            transform.rotation = rot;
+            SpawnModel();                                             // ölçümü düz duruşta yapar
             Refit();
             if (_consist != null) _consist.LocomotiveChanged();
             return true;
@@ -209,7 +276,7 @@ namespace TSim.Runtime.Train
 
         private void Update()
         {
-            if (GameSession.MenuOpen) return;               // menü açık: tuşlar oyuna gitmez
+            if (GameSession.MenuOpen || IsDerailed) return; // menü açık ya da raydan çıktı: sürüş yok
             var kb = Keyboard.current;
             if (kb != null)
             {
@@ -220,6 +287,7 @@ namespace TSim.Runtime.Train
             if (_atStart && _follower.Speed > 0.1f) _atStart = false;
             TrackHistory();
             _follower.Drive(kb != null && kb.wKey.isPressed, kb != null && kb.sKey.isPressed, Time.deltaTime);
+            if (_follower.OnCurve && _follower.Speed > _follower.CurveSafeSpeed * DerailFactor) { Derail(); return; }
             UpdateRoute();
             ApplyPose(false);
             _headlight.enabled = DayNightCycle.Daylight < 0.5f;   // gece far yanar
@@ -229,6 +297,7 @@ namespace TSim.Runtime.Train
         private void NextDestination()
         {
             _destIndex++;
+            DestinationIsPickup = false;                      // elle seçilen hedef
             if (_destIndex >= _destinations.Length) _destIndex = -1;
             _plannedFrom = -1;                                // yeniden hesapla
         }
@@ -332,6 +401,10 @@ namespace TSim.Runtime.Train
         private void SpawnModel()
         {
             if (locomotive.Prefab == null) return;
+            // Ölçüm düz duruşta yapılmalı: tren dönükken modelin dünya kutusu (AABB) boyundan uzun çıkar,
+            // o zaman vagonlar / tender fazla geride durur.
+            var savedRot = transform.rotation;
+            transform.rotation = Quaternion.identity;
             var go = Instantiate(locomotive.Prefab, transform);
             _model = go;
             var t = go.transform;
@@ -346,6 +419,7 @@ namespace TSim.Runtime.Train
             b = LocalBounds(go);
             t.localPosition = new Vector3(-b.center.x, -b.min.y, -b.center.z);
             LocoLength = Mathf.Max(6f, b.size.z);
+            transform.rotation = savedRot;
         }
 
         private Bounds LocalBounds(GameObject go)
