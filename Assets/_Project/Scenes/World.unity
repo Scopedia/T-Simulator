@@ -654,6 +654,8 @@ GameObject:
   - component: {fileID: 2047082355}
   - component: {fileID: 2047082357}
   - component: {fileID: 2047082358}
+  - component: {fileID: 2047082360}
+  - component: {fileID: 2047082359}
   m_Layer: 0
   m_Name: Tren
   m_TagString: Untagged
@@ -711,7 +713,7 @@ MonoBehaviour:
   maxWagons: 12
   maxExtraWagons: 6
   cutSize: 3
-  couplerGap: 1.2
+  couplerGap: 0.4
   stationRadius: 170
 --- !u!114 &2047082358
 MonoBehaviour:
@@ -742,6 +744,36 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 8f9fb450758421948b5f9a6747d037f9, type: 2}
   - {fileID: 11400000, guid: a0237a974e8616d479af6fa4e5de4dd0, type: 2}
   - {fileID: 11400000, guid: cadea979a84392e47bf866ce2f43c9ab, type: 2}
+  repairPricePerKm: 120
+--- !u!114 &2047082359
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2047082354}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f923f7b6ca1f97d40b4316a3967c648f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TSim.Runtime::TSim.Runtime.Train.RailEvents
+  derailPenalty: 200
+  respawnDelay: 3
+  events:
+  - {fileID: 11400000, guid: 95019bf970e181e42b1201a5a4de0d42, type: 2}
+--- !u!114 &2047082360
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2047082354}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ac3191b4d02663348a6c7aa8e60e7681, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TSim.Runtime::TSim.Runtime.Train.TelegraphFeed
+  keep: 4
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

@@ -50,6 +50,7 @@ namespace TSim.Editor
             if (consist == null) consist = Undo.AddComponent<TrainConsist>(train.gameObject);
             var wagons = ProjectSetupMenu.Wagons();
             var cso = new SerializedObject(consist);
+            cso.FindProperty("couplerGap").floatValue = 0.4f;          // tampon arası (modellerin basamakları zaten boşluk bırakıyor)
             var types = cso.FindProperty("wagonTypes");
             types.arraySize = wagons.Length;
             for (int i = 0; i < wagons.Length; i++) types.GetArrayElementAtIndex(i).objectReferenceValue = wagons[i];
@@ -75,6 +76,16 @@ namespace TSim.Editor
                 llist.GetArrayElementAtIndex(i).objectReferenceValue =
                     AssetDatabase.LoadAssetAtPath<LocomotiveDefinition>("Assets/_Project/Data/Locomotives/" + locoNames[i] + ".asset");
             kso.ApplyModifiedProperties();
+
+            // Demiryolu olayları (raydan çıkma, hattaki engel): olay tanımları SO'dan
+            var rail = train.GetComponent<RailEvents>();
+            if (rail == null) rail = Undo.AddComponent<RailEvents>(train.gameObject);
+            var defs = ProjectSetupMenu.RailEventDefs();
+            var rso = new SerializedObject(rail);
+            var elist = rso.FindProperty("events");
+            elist.arraySize = defs.Length;
+            for (int i = 0; i < defs.Length; i++) elist.GetArrayElementAtIndex(i).objectReferenceValue = defs[i];
+            rso.ApplyModifiedProperties();
             AssetDatabase.SaveAssets();
 
             // Gosterge (HUD): trene ve gunes saatine bagla.

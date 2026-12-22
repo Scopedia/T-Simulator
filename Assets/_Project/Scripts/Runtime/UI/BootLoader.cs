@@ -22,6 +22,7 @@ namespace TSim.Runtime.UI
             GameSession.Locomotive = startLocomotive;
             GameSession.Shop = shop;
             _ = Loc.Current;                                              // kayıtlı dili oku
+            GameSettings.ApplySaved();                                    // ekran, grafik, ses
             SceneManager.LoadScene(GameSession.WorldScene);
         }
     }

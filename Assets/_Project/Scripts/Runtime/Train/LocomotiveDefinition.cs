@@ -19,6 +19,7 @@ namespace TSim.Runtime.Train
         [SerializeField] private GameObject prefab;
         [SerializeField] private bool flipModel;                          // model ters duruyorsa
         [SerializeField] private GameObject tenderPrefab;                 // buharlı: lokomotifin arkasındaki kömür vagonu
+        [SerializeField, Min(0f)] private float lengthTrim;              // modelin çıkıntıları (basamak, tampon) boydan düşülür (m)
 
         public string DisplayName => displayName;
         public float MaxSpeed => maxSpeedKmh / 3.6f;                      // m/s
@@ -29,5 +30,6 @@ namespace TSim.Runtime.Train
         public GameObject Prefab => prefab;
         public bool FlipModel => flipModel;
         public GameObject TenderPrefab => tenderPrefab;
+        public float LengthTrim => lengthTrim;
     }
 }

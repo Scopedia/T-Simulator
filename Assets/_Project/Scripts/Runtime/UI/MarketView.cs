@@ -17,7 +17,7 @@ namespace TSim.Runtime.UI
         private const int Rows = 12;
         private static readonly string[] Headers = { "1 Cargo", "2 From", "3 To", "4 Wagons", "5 km", "6 Pay" };
         private static readonly float[] ColumnX = { 0f, 330f, 560f, 790f, 920f, 1040f };   // ilk sütun geniş: "[license]" sığsın
-        private static readonly string[] TabNames = { "Jobs", "Locomotives", "Upgrades", "Top 5", "Deliveries" };
+        private static readonly string[] TabNames = { "Jobs", "Locomotives", "Upgrades", "Tracks", "Top 5", "Deliveries" };
         private const float PanelW = 1300f, PanelH = 780f;
         private static readonly string[] StateNames = { "", "  [taken]", "  [loaded]", "  [done]" };
 
@@ -70,6 +70,7 @@ namespace TSim.Runtime.UI
                 case MarketController.Tab.Top5: FillTop(); break;
                 case MarketController.Tab.Deliveries: FillDeliveries(); break;
                 case MarketController.Tab.Locos: FillLocos(); break;
+                case MarketController.Tab.Tracks: FillTracks(); break;
                 default: FillUpgrades(); break;
             }
         }
@@ -139,6 +140,21 @@ namespace TSim.Runtime.UI
             _highlight.gameObject.SetActive(market.LocoCount > 0);
             _highlight.anchoredPosition = new Vector2(0f, RowY(sel) + 6f);
             _footer.text = "Up/Down select · Enter buy, then Enter again at a station to switch · steam has a tender (InsertAfter)";
+        }
+
+        private void FillTracks()
+        {
+            SetHeaders("Old line", "Length", "Repair price", "State", "", "");
+            for (int r = 0; r < Rows; r++)
+            {
+                if (r >= market.TrackCount) { ClearRow(r); continue; }
+                bool done = market.TrackRepaired(r);
+                SetRow(r, market.TrackName(r), market.TrackKm(r).ToString("0.0") + " km", done ? "" : market.TrackPrice(r).ToString(),
+                       done ? "repaired" : "rusty, closed", "", "");
+            }
+            _highlight.gameObject.SetActive(market.TrackCount > 0);
+            _highlight.anchoredPosition = new Vector2(0f, RowY(market.Selected) + 6f);
+            _footer.text = "Enter repair (opens a shortcut for GPS) · Ctrl+Z undo, Ctrl+Y redo (Stack + Command) · undo " + market.UndoCount + " / redo " + market.RedoCount;
         }
 
         private void FillUpgrades()
@@ -227,12 +243,12 @@ namespace TSim.Runtime.UI
             for (int i = 0; i < TabNames.Length; i++)
             {
                 int tab = i;
-                var b = UiKit.Button(_panel.transform, Vector2.zero, new Vector2(240f, 56f), () => market.ClickTab(tab), out Text l);
+                var b = UiKit.Button(_panel.transform, Vector2.zero, new Vector2(200f, 56f), () => market.ClickTab(tab), out Text l);
                 var brt = (RectTransform)b.transform;
                 brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0f, 1f);
-                brt.anchoredPosition = new Vector2(20f + i * 252f, -20f);
+                brt.anchoredPosition = new Vector2(20f + i * 210f, -20f);
                 l.text = TabNames[i];
-                l.fontSize = 28;
+                l.fontSize = 26;
                 _tabLabels[i] = l;
                 _tabImages[i] = b.GetComponent<Image>();
             }

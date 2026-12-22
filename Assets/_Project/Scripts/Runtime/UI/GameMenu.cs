@@ -29,9 +29,9 @@ namespace TSim.Runtime.UI
 
         private readonly UIScreenStack _screens = new UIScreenStack();
         private GameObject _panel, _main, _newGame, _settings, _pause;
-        private Text _station, _lang;
-        private readonly Text[] _labels = new Text[24];
-        private readonly Txt[] _keys = new Txt[24];
+        private Text _station, _lang, _display, _res, _quality, _vsync, _volume;
+        private readonly Text[] _labels = new Text[32];
+        private readonly Txt[] _keys = new Txt[32];
         private int _labelCount;
 
         private Canvas _own;
@@ -51,6 +51,7 @@ namespace TSim.Runtime.UI
 
         private void Start()
         {
+            GameSettings.ApplySaved();                       // editörde World'den Play: kayıtlı ayarlar
             if (train == null) train = FindAnyObjectByType<TrainController>();
             _market = train != null ? train.GetComponent<MarketController>() : null;
             if (Camera.main != null)
@@ -185,8 +186,14 @@ namespace TSim.Runtime.UI
             Item(_newGame, 3, Txt.Back, Back);
 
             _settings = Screen(p, "Ayarlar");
-            _lang = Chooser(_settings, 0, Txt.Language, Loc.Toggle, Loc.Toggle);
-            Item(_settings, 2, Txt.Back, Back);
+            _lang = Row(_settings, 0, Txt.Language, Loc.Toggle, Loc.Toggle);
+            _display = Row(_settings, 1, Txt.Display, () => Set(GameSettings.ToggleFullscreen), () => Set(GameSettings.ToggleFullscreen));
+            _res = Row(_settings, 2, Txt.Resolution, () => Set(() => GameSettings.StepResolution(-1)), () => Set(() => GameSettings.StepResolution(1)));
+            _quality = Row(_settings, 3, Txt.Graphics, () => Set(() => GameSettings.StepQuality(-1)), () => Set(() => GameSettings.StepQuality(1)));
+            _vsync = Row(_settings, 4, Txt.VSync, () => Set(GameSettings.ToggleVSync), () => Set(GameSettings.ToggleVSync));
+            _volume = Row(_settings, 5, Txt.Volume, () => Set(() => GameSettings.StepVolume(-1)), () => Set(() => GameSettings.StepVolume(1)));
+            UiKit.MenuButton(_settings.transform, new Vector2(40f, -6f * RowH - 20f), new Vector2(520f, 76f), Back, out Text back);
+            Keep(back, Txt.Back);
 
             _pause = Screen(p, "Duraklat");
             Keep(UiKit.TopLeftLabel(_pause.transform, 30, new Vector2(64f, 0f), new Vector2(500f, 50f), Color.white), Txt.Paused);
@@ -236,6 +243,41 @@ namespace TSim.Runtime.UI
             return value;
         }
 
+        // Ayarlar satırı (tek satır): "Başlık    <  değer  >"
+        private const float RowH = 74f;
+        private Text Row(GameObject screen, int row, Txt key, UnityEngine.Events.UnityAction prev, UnityEngine.Events.UnityAction next)
+        {
+            var s = screen.transform;
+            float y = -row * RowH;
+            Keep(UiKit.TopLeftLabel(s, 26, new Vector2(64f, y), new Vector2(200f, 64f), new Color(1f, 1f, 1f, 0.7f)), key);
+            UiKit.MenuButton(s, new Vector2(260f, y), new Vector2(60f, 64f), prev, out Text l);
+            l.text = "<";
+            l.alignment = TextAnchor.MiddleCenter;
+            UiKit.MenuButton(s, new Vector2(520f, y), new Vector2(60f, 64f), next, out Text r);
+            r.text = ">";
+            r.alignment = TextAnchor.MiddleCenter;
+            var value = UiKit.TopLeftLabel(s, 26, new Vector2(320f, y), new Vector2(200f, 64f), UiKit.Accent);
+            value.alignment = TextAnchor.MiddleCenter;
+            return value;
+        }
+
+        private void Set(System.Action change)
+        {
+            change();
+            ShowSettings();
+        }
+
+        // Ayar değerlerini yaz (menü açılınca, dil değişince ve her değişiklikten sonra; her karede değil).
+        private void ShowSettings()
+        {
+            if (_display == null) return;
+            _display.text = Loc.T(GameSettings.Fullscreen ? Txt.Fullscreen : Txt.Windowed);
+            _res.text = GameSettings.ResolutionName(GameSettings.ResolutionIndex);
+            _quality.text = GameSettings.QualityName;
+            _vsync.text = Loc.T(GameSettings.VSync ? Txt.On : Txt.Off);
+            _volume.text = (GameSettings.Volume * 10) + "%";
+        }
+
         private void Keep(Text label, Txt key)
         {
             _labels[_labelCount] = label;
@@ -247,6 +289,7 @@ namespace TSim.Runtime.UI
             for (int i = 0; i < _labelCount; i++) _labels[i].text = Loc.T(_keys[i]);
             _lang.text = Loc.T(Txt.LanguageName);
             ShowStation();
+            ShowSettings();
         }
 
         private void ShowStation()

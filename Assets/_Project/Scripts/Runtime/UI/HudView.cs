@@ -34,6 +34,8 @@ namespace TSim.Runtime.UI
         private bool _lastOver;
         private TelegraphFeed _feed;
         private readonly string[] _logLines = new string[4];
+        private float _logUntil;                  // telsiz mesajları bu saate kadar görünür
+        private const float LogSeconds = 8f;
         private static readonly Color CurveWarn = new Color(1f, 0.8f, 0.2f), CurveDanger = new Color(1f, 0.25f, 0.2f);
         private const float CurveLookAhead = 300f;   // m: makasa bu kadar kala uyar
         private TrainConsist _consist;
@@ -99,6 +101,7 @@ namespace TSim.Runtime.UI
             string text = "";
             for (int i = 0; i < n; i++) text += (i == 0 ? "" : "\n") + _logLines[i];
             _log.text = text;
+            _logUntil = Time.time + LogSeconds;
         }
 
         // Bütün hazır yazılar, seçili dilde. Başta ve dil değişince bir kez (Update'te değil).
@@ -137,6 +140,7 @@ namespace TSim.Runtime.UI
 
         private void Update()
         {
+            if (_logUntil > 0f && Time.time > _logUntil) { _log.text = ""; _logUntil = 0f; }   // eski mesajlar silinsin
             var f = train != null ? train.Follower : null;
             if (f != null)
             {
