@@ -657,6 +657,7 @@ GameObject:
   - component: {fileID: 2047082358}
   - component: {fileID: 2047082360}
   - component: {fileID: 2047082359}
+  - component: {fileID: 2047082361}
   m_Layer: 0
   m_Name: Tren
   m_TagString: Untagged
@@ -775,6 +776,30 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: TSim.Runtime::TSim.Runtime.Train.TelegraphFeed
   keep: 4
+--- !u!114 &2047082361
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2047082354}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 05773b129fade9a49bfe7eb91c31671d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TSim.Runtime::TSim.Runtime.Train.TrainAudio
+  engineVolume: 0.35
+  railVolume: 0.2
+  brakeVolume: 0.08
+  hornVolume: 0.4
+  steamClip: {fileID: 8300000, guid: 6eb5fd1bf2e93d649bdf215e911d9c4d, type: 3}
+  dieselClip: {fileID: 8300000, guid: 79d686603f1e83741b50b8d94906c15d, type: 3}
+  electricClip: {fileID: 0}
+  whistleClip: {fileID: 8300000, guid: 3e66435b46235894c9180f7a75a6fc20, type: 3}
+  hornClip: {fileID: 8300000, guid: b47f042adb213d04e8ac4fe0efb1bc0a, type: 3}
+  brakeClip: {fileID: 8300000, guid: 719c668e3af2e8f4c948a1ede80dfe7d, type: 3}
+  clackClip: {fileID: 0}
+  rollingClip: {fileID: 8300000, guid: 5eef6d79b30cac8468808c9ce886aa7f, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

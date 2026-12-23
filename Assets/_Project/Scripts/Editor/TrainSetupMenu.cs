@@ -77,6 +77,20 @@ namespace TSim.Editor
                     AssetDatabase.LoadAssetAtPath<LocomotiveDefinition>("Assets/_Project/Data/Locomotives/" + locoNames[i] + ".asset");
             kso.ApplyModifiedProperties();
 
+            // Sesler: Audio klasöründeki dosyalar (steam, diesel, electric, whistle, horn, brake, clack)
+            var audio = train.GetComponent<TrainAudio>();
+            if (audio == null) audio = Undo.AddComponent<TrainAudio>(train.gameObject);
+            var aso = new SerializedObject(audio);
+            aso.FindProperty("steamClip").objectReferenceValue = Clip("steam");
+            aso.FindProperty("dieselClip").objectReferenceValue = Clip("diesel");
+            aso.FindProperty("electricClip").objectReferenceValue = Clip("electric");
+            aso.FindProperty("whistleClip").objectReferenceValue = Clip("whistle");
+            aso.FindProperty("hornClip").objectReferenceValue = Clip("horn");
+            aso.FindProperty("brakeClip").objectReferenceValue = Clip("brake");
+            aso.FindProperty("clackClip").objectReferenceValue = Clip("clack");
+            aso.FindProperty("rollingClip").objectReferenceValue = Clip("rolling");
+            aso.ApplyModifiedProperties();
+
             // Demiryolu olayları (raydan çıkma, hattaki engel): olay tanımları SO'dan
             var rail = train.GetComponent<RailEvents>();
             if (rail == null) rail = Undo.AddComponent<RailEvents>(train.gameObject);
@@ -141,7 +155,19 @@ namespace TSim.Editor
 
             EditorSceneManager.MarkSceneDirty(train.gameObject.scene);
             Selection.activeGameObject = train.gameObject;
-            Debug.Log("T-Sim: Tren hazir. Play'e bas; W ileri, S fren/geri, A/D makas, G hedef, M harita, E vagon bagla, Q birak/teslim, R ters cevir (doner platform), J is panosu, L otomatik yukle, O otomatik diz, sag tik + fare kamera.");
+            Debug.Log("T-Sim: Tren hazir. Play'e bas; W ileri, S fren/geri, A/D makas, H duduk, G hedef, E is panosu, M harita, R geri sar, V vagonlari ters cevir (doner platform), Esc menu.");
+        }
+
+        // Audio klasöründe adı tam olarak 'name' olan ses dosyası (uzantı fark etmez); yoksa null.
+        private static AudioClip Clip(string name)
+        {
+            foreach (var guid in AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/_Project/Audio" }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                if (string.Equals(System.IO.Path.GetFileNameWithoutExtension(path), name, System.StringComparison.OrdinalIgnoreCase))
+                    return AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+            }
+            return null;
         }
     }
 }
