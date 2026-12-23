@@ -17,8 +17,8 @@ MonoBehaviour:
   firstDelay: 60
   minInterval: 90
   maxInterval: 180
-  distanceAhead: 450
+  distanceAhead: 700
   clearTime: 10
   penalty: 150
-  safeHitKmh: 8
+  safeHitKmh: 15
   warning: Rock slide on the line ahead! Stop before it.

@@ -16,10 +16,10 @@ namespace TSim.Runtime.Train
         [SerializeField, Min(5f)] private float firstDelay = 60f;       // oyun başından ilk olaya (s)
         [SerializeField, Min(5f)] private float minInterval = 90f;      // iki olay arası en az (s)
         [SerializeField, Min(5f)] private float maxInterval = 180f;     // iki olay arası en çok (s)
-        [SerializeField, Min(50f)] private float distanceAhead = 450f;  // engel trenin ne kadar önüne düşer (m)
+        [SerializeField, Min(50f)] private float distanceAhead = 700f;  // engel trenin ne kadar önüne düşer (m)
         [SerializeField, Min(5f)] private float clearTime = 10f;        // engelin önünde durunca ekip kaç saniyede kaldırır
         [SerializeField, Min(0)] private int penalty = 150;             // çarpınca ceza
-        [SerializeField, Min(0f)] private float safeHitKmh = 8f;        // bunun altında değersen sadece durursun
+        [SerializeField, Min(0f)] private float safeHitKmh = 15f;        // bunun altında değersen sadece durursun
         [SerializeField] private string warning = "Rock slide on the line ahead! Stop before it.";
 
         public string DisplayName => displayName;

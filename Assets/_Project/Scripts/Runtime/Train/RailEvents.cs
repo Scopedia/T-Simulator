@@ -44,7 +44,7 @@ namespace TSim.Runtime.Train
         private TrainController _train;
         private TelegraphFeed _feed;
         private MarketController _market;
-        private TimeRewind _rewind;
+        private TimeCompass _rewind;
         private readonly EventScheduler<RailEvent> _events = new EventScheduler<RailEvent>(32);
 
         // Engeller: havuz + şu an rayda olanlar (yuva = dizideki yer)
@@ -55,6 +55,7 @@ namespace TSim.Runtime.Train
         private readonly bool[] _stoppedAt = new bool[MaxObstacles];
         private readonly int[] _gen = new int[MaxObstacles];
         private readonly int[] _activeEdge = new int[MaxObstacles];   // engelin durduğu hat
+        private readonly float[] _activeS = new float[MaxObstacles];  // hattın A ucundan uzaklığı (m)
         private readonly RaycastHit[] _hits = new RaycastHit[8];
         private Material _rockMaterial;
         private int _fine = -1;     // çarpmada olayın cezası; -1: viraj (derailPenalty)
@@ -73,7 +74,7 @@ namespace TSim.Runtime.Train
             _train = GetComponent<TrainController>();
             _feed = GetComponent<TelegraphFeed>();
             _market = GetComponent<MarketController>();
-            _rewind = GetComponent<TimeRewind>();
+            _rewind = GetComponent<TimeCompass>();
             _train.Derailed += OnDerailed;
 
             _pool = new ObjectPool<GameObject>(CreateObstacle, g => g.SetActive(true), g => g.SetActive(false), MaxObstacles);
@@ -147,6 +148,7 @@ namespace TSim.Runtime.Train
             _stoppedAt[slot] = false;
             _gen[slot]++;
             _activeEdge[slot] = f.Edge;
+            _activeS[slot] = s;
 
             _feed.Post(def.Warning);
             return true;
@@ -210,6 +212,26 @@ namespace TSim.Runtime.Train
                 }
                 return;
             }
+        }
+
+        /// <summary>
+        /// Gittiğimiz yönde, bulunduğumuz hatta bir kaya var mı; varsa kaç metre ileride (HUD uyarısı için).
+        /// </summary>
+        public bool TryObstacleAhead(out float meters)
+        {
+            meters = 0f;
+            var f = _train.Follower;
+            if (f == null || f.OnCurve) return false;
+            bool found = false;
+            float best = float.MaxValue;
+            for (int i = 0; i < MaxObstacles; i++)
+            {
+                if (_active[i] == null || _activeEdge[i] != f.Edge) continue;
+                float d = f.PathTowardB ? _activeS[i] - f.DistanceFromA : f.DistanceFromA - _activeS[i];
+                if (d > 0f && d < best) { best = d; found = true; }
+            }
+            if (found) meters = best;
+            return found;
         }
 
         private int SlotOf(Collider c)

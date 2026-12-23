@@ -51,7 +51,7 @@ namespace TSim.Simulation
     ///                 ama "yeterince iyi" ve hızlı (sunum: "good enough").
     /// Diziler bir kez ayrılır; sıralama ve seçim sırasında bellek ayrılmaz.
     /// </summary>
-    public sealed class JobBoard
+    public sealed class MarketBoard
     {
         public enum Column { Cargo, From, To, Wagons, Km, Pay }
 
@@ -72,7 +72,7 @@ namespace TSim.Simulation
         public Job ById(int id) => id >= 0 && id < _count ? _jobs[id] : null;
         public Column SortedBy { get; private set; } = Column.Pay;
 
-        public JobBoard(int capacity)
+        public MarketBoard(int capacity)
         {
             _jobs = new Job[capacity];
             _view = new Job[capacity];
