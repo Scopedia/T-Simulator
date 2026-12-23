@@ -16,6 +16,7 @@ namespace TSim.Runtime.UI
         Pickup, TurnForward,
         Display, Resolution, Graphics, VSync, Volume, Fullscreen, Windowed, On, Off,
         RockAhead, RockBreak,
+        StationWaiting, StationNext, StationJobs, StationNone, StationHint,
         Count   // en sonda kalsın: tablo uzunluğu kontrolü için
     }
 
@@ -43,6 +44,7 @@ namespace TSim.Runtime.UI
             "Display", "Resolution", "Graphics", "VSync", "Volume", "Fullscreen", "Windowed", "On", "Off",
             "ROCK ON THE LINE: stop before it! ",
             "Press F to break the rock: ",
+            "Waiting on the platform: ", "Next to load: ", "Jobs from here:", "none right now", "E jobs   L auto-load",
         };
 
         private static readonly string[] Turkish =
@@ -60,6 +62,7 @@ namespace TSim.Runtime.UI
             "Ekran", "Çözünürlük", "Grafik", "VSync", "Ses", "Tam ekran", "Pencere", "Açık", "Kapalı",
             "RAYDA KAYA: önünde dur! ",
             "Kayayı kırmak için F: ",
+            "Peronda bekleyen iş: ", "Sıradaki yük: ", "Buradan çıkan işler:", "şu an yok", "E işler   L otomatik yükle",
         };
 
         private static bool _loaded;

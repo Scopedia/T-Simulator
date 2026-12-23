@@ -746,6 +746,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 8f9fb450758421948b5f9a6747d037f9, type: 2}
   - {fileID: 11400000, guid: a0237a974e8616d479af6fa4e5de4dd0, type: 2}
   - {fileID: 11400000, guid: cadea979a84392e47bf866ce2f43c9ab, type: 2}
+  demoMoney: 1000
   repairPricePerKm: 120
 --- !u!114 &2047082359
 MonoBehaviour:

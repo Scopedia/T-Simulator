@@ -97,7 +97,8 @@ namespace TSim.Runtime.Train
             if (GetComponent<TimeCompass>() == null) gameObject.AddComponent<TimeCompass>();   // R: geri sarma
             if (GetComponent<TelegraphFeed>() == null) gameObject.AddComponent<TelegraphFeed>();
             if (GetComponent<RailEvents>() == null) gameObject.AddComponent<RailEvents>();
-            if (GetComponent<TrainAudio>() == null) gameObject.AddComponent<TrainAudio>();     // kodla üretilen sesler
+            if (GetComponent<TrainAudio>() == null) gameObject.AddComponent<TrainAudio>();
+            if (GetComponent<StationLoader>() == null) gameObject.AddComponent<StationLoader>();   // Station sahnesi
         }
 
         // ------------------------------------------------------------ raydan çıkma

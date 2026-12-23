@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+using TSim.Collections;
 using TSim.Simulation;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -60,7 +60,7 @@ namespace TSim.Runtime.World
         private const float RailPiece = 10f;
         private const string RootName = "_Dunya (otomatik)";
 
-        private readonly List<Object> _created = new List<Object>();
+        private readonly DynamicArray<Object> _created = new DynamicArray<Object>();
         private Transform _root;
         private MapData _map;
         private Polyline2D[] _edgeLines;
@@ -113,7 +113,7 @@ namespace TSim.Runtime.World
             Calibrate();
             PrepareRailMaterials();
             if (makasSag != null) { _sagSide = MeasureDivergeSide(makasSag); _makasBackward = MeasureBackward(makasSag); }
-            _gaps.Clear();
+            _gaps = new DynamicArray<Vector2>[_map.Edges.Length];
             BuildLines();
             BuildDistanceFields();
             PlanTowns();
@@ -252,14 +252,14 @@ namespace TSim.Runtime.World
         // ---- dortlu kavsak
         private const float JunctionArm = 50f;          // Kavsak_Dortyol modelinin kol uzunlugu
         private struct Junction { public int Node; public float Angle; }
-        private readonly List<Junction> _junctions = new List<Junction>();
+        private readonly DynamicArray<Junction> _junctions = new DynamicArray<Junction>();
 
         // Dugumdeki hatlari kavsagin 4 koluna (90 derece arayla) dagit; en az sapmayi veren aciyi sec.
         private void PlanJunction(int node, float[][] pts, Vector2[] armA, Vector2[] armB)
         {
             if (_map.Nodes[node].Type == "doner") return;
-            var ends = new List<int>();        // kenar*2 + (0 = A ucu, 1 = B ucu)
-            var angles = new List<float>();
+            var ends = new DynamicArray<int>();        // kenar*2 + (0 = A ucu, 1 = B ucu)
+            var angles = new DynamicArray<float>();
             for (int e = 0; e < _map.Edges.Length; e++)
             {
                 if (_map.Edges[e].Kind == "eski") continue;
@@ -316,7 +316,8 @@ namespace TSim.Runtime.World
         {
             int n = p.Length / 2;
             if (n < 3) return p;
-            var r = new List<float>(n * 4) { p[0], p[1] };
+            var r = new DynamicArray<float>(n * 4);
+            r.Add(p[0]); r.Add(p[1]);
             for (int i = 0; i < n - 1; i++)
             {
                 float ax = p[2 * i], az = p[2 * i + 1], bx = p[2 * i + 2], bz = p[2 * i + 3];
@@ -349,7 +350,7 @@ namespace TSim.Runtime.World
         // Eksen: birbirine en zit iki hattin ortak dogrultusu (ana hat gibi).
         private void NodeAxis(int node, float[][] pts, out float ax, out float az)
         {
-            var dirs = new List<Vector2>();
+            var dirs = new DynamicArray<Vector2>();
             for (int e = 0; e < _map.Edges.Length; e++)
             {
                 if (_map.Edges[e].Kind == "eski") continue;   // eski hatlar ekseni belirlemesin
@@ -388,7 +389,7 @@ namespace TSim.Runtime.World
             float ax = axisX * sign, az = axisZ * sign;
 
             line.Sample(0f, out float p0x, out float p0z, out _, out _);
-            var r = new List<float>(p.Length + 60);
+            var r = new DynamicArray<float>(p.Length + 60);
             // 1) duz istasyon bolumu
             for (float d = 0f; d < straight; d += 10f) { r.Add(p0x + ax * d); r.Add(p0z + az * d); }
             float sx0 = p0x + ax * straight, sz0 = p0z + az * straight;
@@ -720,7 +721,8 @@ namespace TSim.Runtime.World
         private Material _rust;
 
         // Makas modellerinin kendi raylari var; o araliklarda ana hatti cizmiyoruz.
-        private readonly Dictionary<int, List<Vector2>> _gaps = new Dictionary<int, List<Vector2>>();
+        // Hat numarası dizinin sırası: sözlük gerekmez, erişim O(1). null: o hatta boşluk yok.
+        private DynamicArray<Vector2>[] _gaps;
 
         // Eski (paslı) hatlar istasyona girerken ana/dal hattin ustune biner ve titrer.
         // Eski hattin, baska bir hatta 1.8 m'den yakin oldugu kismini cizmiyoruz; boylece
@@ -769,8 +771,8 @@ namespace TSim.Runtime.World
 
         private void AddGap(int edge, float from, float to)
         {
-            if (!_gaps.TryGetValue(edge, out var list)) _gaps[edge] = list = new List<Vector2>();
-            list.Add(new Vector2(from, to));
+            if (_gaps[edge] == null) _gaps[edge] = new DynamicArray<Vector2>(4);
+            _gaps[edge].Add(new Vector2(from, to));
         }
 
         private void PrepareRailMaterials()
@@ -791,7 +793,7 @@ namespace TSim.Runtime.World
                 bool rusty = edge.Kind == "eski";
 
                 // Bosluklari siraya koy (en fazla birkac tane: basit ekleme siralamasi)
-                var gaps = _gaps.TryGetValue(e, out var g) ? g : new List<Vector2>();
+                var gaps = _gaps[e] ?? new DynamicArray<Vector2>(1);
                 for (int i = 1; i < gaps.Count; i++)
                     for (int j = i; j > 0 && gaps[j].x < gaps[j - 1].x; j--)
                     { var tmp = gaps[j]; gaps[j] = gaps[j - 1]; gaps[j - 1] = tmp; }
@@ -936,12 +938,21 @@ namespace TSim.Runtime.World
         // Peron ve binalar raydan bu kadar uzakta: tren (3 m genislik) peron sacagina degmesin.
         private const float PeronOffset = 5f;
 
-        private readonly Dictionary<int, Site> _stationSites = new Dictionary<int, Site>();
+        // Düğüm numarası dizinin sırası (O(1) erişim). _hasSite: o düğümde istasyon yeri bulundu mu.
+        private Site[] _stationSites;
+        private bool[] _hasSite;
+
+        private bool TryGetSite(int node, out Site site)
+        {
+            bool ok = _hasSite != null && node >= 0 && node < _hasSite.Length && _hasSite[node];
+            site = ok ? _stationSites[node] : default;
+            return ok;
+        }
 
         // Bir istasyonun peronunun hangi hatta ve hattin basindan kac metrede oldugu (tren baslangici icin).
         public bool StationSite(int node, out int edge, out float distance)
         {
-            bool ok = _stationSites.TryGetValue(node, out var site);
+            bool ok = TryGetSite(node, out var site);
             edge = ok ? site.Edge : -1;
             distance = ok ? site.S : 0f;
             return ok;
@@ -949,7 +960,8 @@ namespace TSim.Runtime.World
 
         private void BuildStations()
         {
-            _stationSites.Clear();
+            _stationSites = new Site[_map.Nodes.Length];
+            _hasSite = new bool[_map.Nodes.Length];
             foreach (var n in _map.Nodes)
             {
                 float depth = n.Type == "sehir" ? 26f : n.Type == "liman" ? 40f : n.Type == "doner" ? 44f : 18f;
@@ -961,6 +973,7 @@ namespace TSim.Runtime.World
                 }
                 if (!FindSite(n.Id, depth, out Site site)) continue;
                 _stationSites[n.Id] = site;
+                _hasSite[n.Id] = true;
 
                 var right = new Vector3(site.DirZ, 0f, -site.DirX) * site.Side;
                 var yaw = Yaw(site.DirX, site.DirZ);
@@ -1186,7 +1199,7 @@ namespace TSim.Runtime.World
             _terrain.terrainData.treePrototypes = new TreePrototype[0];
 
             var rng = new System.Random(seed);
-            var trees = new List<TreeInstance>(forestTrees);
+            var trees = new DynamicArray<TreeInstance>(forestTrees);
             for (int attempt = 0; attempt < forestTrees * 8 && trees.Count < forestTrees; attempt++)
             {
                 float x = Mathf.Lerp(MinX + 200f, MaxX - 200f, (float)rng.NextDouble());
@@ -1234,13 +1247,13 @@ namespace TSim.Runtime.World
 
         // Her 800 m'lik karedeki agaclari malzeme basina tek bir mesh'e birlestir.
         // 9000 ayri nesne yerine birkac yuz mesh cizilir; arazi agaci sisteminin isik sorunlari da olmaz.
-        private void CombineTrees(List<TreeInstance> trees)
+        private void CombineTrees(DynamicArray<TreeInstance> trees)
         {
             var protos = new[] { agacCam, agacYaprakli };
-            var parts = new List<(Mesh mesh, int sub, Material mat, Matrix4x4 local)>[protos.Length];
+            var parts = new DynamicArray<(Mesh mesh, int sub, Material mat, Matrix4x4 local)>[protos.Length];
             for (int p = 0; p < protos.Length; p++)
             {
-                parts[p] = new List<(Mesh, int, Material, Matrix4x4)>();
+                parts[p] = new DynamicArray<(Mesh, int, Material, Matrix4x4)>();
                 Matrix4x4 rootInv = protos[p].transform.worldToLocalMatrix;
                 foreach (var mf in protos[p].GetComponentsInChildren<MeshFilter>())
                 {
@@ -1253,8 +1266,17 @@ namespace TSim.Runtime.World
                 }
             }
 
+            // Malzemeleri numarala (birkaç tane: doğrusal arama yeter)
+            var materials = new DynamicArray<Material>(8);
+            for (int p = 0; p < parts.Length; p++)
+                foreach (var part in parts[p])
+                    if (IndexOf(materials, part.mat) < 0) materials.Add(part.mat);
+
+            // Grup tablosu: (kare sütunu, kare satırı, malzeme) -> tek sıra numarası. O(1) erişim.
             const float cell = 800f;
-            var groups = new Dictionary<(int, int, Material), List<CombineInstance>>();
+            int cx0 = Mathf.FloorToInt(MinX / cell), cz0 = Mathf.FloorToInt(MinZ / cell);
+            int cols = Mathf.FloorToInt(MaxX / cell) - cx0 + 1, rows = Mathf.FloorToInt(MaxZ / cell) - cz0 + 1;
+            var groups = new DynamicArray<CombineInstance>[cols * rows * materials.Count];
             foreach (var t in trees)
             {
                 float x = MinX + t.position.x * (MaxX - MinX), z = MinZ + t.position.z * (MaxZ - MinZ);
@@ -1262,24 +1284,31 @@ namespace TSim.Runtime.World
                 var m = Matrix4x4.TRS(new Vector3(x, y, z),
                                       Quaternion.Euler(0f, t.rotation * Mathf.Rad2Deg, 0f) * _fixRot,
                                       Vector3.one * t.widthScale);
-                int cx = Mathf.FloorToInt(x / cell), cz = Mathf.FloorToInt(z / cell);
+                int cx = Mathf.FloorToInt(x / cell) - cx0, cz = Mathf.FloorToInt(z / cell) - cz0;
                 foreach (var part in parts[t.prototypeIndex])
                 {
-                    var key = (cx, cz, part.mat);
-                    if (!groups.TryGetValue(key, out var list)) groups[key] = list = new List<CombineInstance>();
-                    list.Add(new CombineInstance { mesh = part.mesh, subMeshIndex = part.sub, transform = m * part.local });
+                    int key = (cz * cols + cx) * materials.Count + IndexOf(materials, part.mat);
+                    if (groups[key] == null) groups[key] = new DynamicArray<CombineInstance>(64);
+                    groups[key].Add(new CombineInstance { mesh = part.mesh, subMeshIndex = part.sub, transform = m * part.local });
                 }
             }
 
-            foreach (var g in groups)
+            for (int g = 0; g < groups.Length; g++)
             {
+                if (groups[g] == null) continue;                       // o karede ağaç yok
                 var mesh = Own(new Mesh { indexFormat = IndexFormat.UInt32, name = "Agaclar" });
-                mesh.CombineMeshes(g.Value.ToArray(), true, true);
+                mesh.CombineMeshes(groups[g].ToArray(), true, true);
                 var go = Own(new GameObject("Agaclar"));
                 go.transform.SetParent(_root, false);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                go.AddComponent<MeshRenderer>().sharedMaterial = g.Key.Item3;
+                go.AddComponent<MeshRenderer>().sharedMaterial = materials[g % materials.Count];
             }
+        }
+
+        private static int IndexOf(DynamicArray<Material> list, Material mat)
+        {
+            for (int i = 0; i < list.Count; i++) if (list[i] == mat) return i;
+            return -1;
         }
 
         // ------------------------------------------------------------ sehirler ve koyler
@@ -1295,7 +1324,7 @@ namespace TSim.Runtime.World
             public int Node;
         }
 
-        private readonly List<Town> _towns = new List<Town>();
+        private readonly DynamicArray<Town> _towns = new DynamicArray<Town>();
         private float[] _coastRows;
 
         private void PlanTowns()
@@ -1413,8 +1442,8 @@ namespace TSim.Runtime.World
         private void BuildTowns()
         {
             var rng = new System.Random(seed + 99);
-            var roads = new List<Vector3>();      // yol seritleri: her ikili (bas, son)
-            var widths = new List<float>();
+            var roads = new DynamicArray<Vector3>();      // yol seritleri: her ikili (bas, son)
+            var widths = new DynamicArray<float>();
             foreach (var t in _towns)
             {
                 if (t.City) BuildCity(t, rng, roads, widths);
@@ -1425,7 +1454,7 @@ namespace TSim.Runtime.World
             BuildRoadMesh(roads, widths);
         }
 
-        private void BuildCity(Town t, System.Random rng, List<Vector3> roads, List<float> widths)
+        private void BuildCity(Town t, System.Random rng, DynamicArray<Vector3> roads, DynamicArray<float> widths)
         {
             const float block = 72f, street = 12f;
             var fwd = new Vector2(t.AxX, t.AxZ);
@@ -1478,7 +1507,7 @@ namespace TSim.Runtime.World
                 }
         }
 
-        private void BuildVillage(Town t, System.Random rng, List<Vector3> roads, List<float> widths)
+        private void BuildVillage(Town t, System.Random rng, DynamicArray<Vector3> roads, DynamicArray<float> widths)
         {
             // Ana yol: istasyondan kasaba merkezinden gecip karsi tarafa; evler iki yanina dizilir.
             var node = new Vector2(t.NodeX, t.NodeZ);
@@ -1509,7 +1538,7 @@ namespace TSim.Runtime.World
         }
 
         // Iki nokta arasina yol koy: ikisi de kasabanin icinde, aradan ray ya da su gecmiyorsa.
-        private void StreetSegment(Town t, Vector2 a, Vector2 b, List<Vector3> roads, List<float> widths, float width, bool force = false)
+        private void StreetSegment(Town t, Vector2 a, Vector2 b, DynamicArray<Vector3> roads, DynamicArray<float> widths, float width, bool force = false)
         {
             if (!force && (Vector2.Distance(a, new Vector2(t.X, t.Z)) > EdgeRadius(t, a.x, a.y) * 0.92f ||
                            Vector2.Distance(b, new Vector2(t.X, t.Z)) > EdgeRadius(t, b.x, b.y) * 0.92f)) return;
@@ -1527,11 +1556,11 @@ namespace TSim.Runtime.World
         // Kasabalar arasi yollar: once her kasabayi en az bir komsuya baglayan agac (Prim MST), sonra
         // sehirlerden en yakin ikinci kasabaya ek yol. Guzergah A* ile bulunur: maliyet egim, dag ve
         // su ile artar; yol boylece vadilerden kivrilarak gecer. A*'in oncelik kuyrugu bizim MinHeap'imiz.
-        private void BuildHighways(List<Vector3> roads, List<float> widths)
+        private void BuildHighways(DynamicArray<Vector3> roads, DynamicArray<float> widths)
         {
             int n = _towns.Count;
             if (n < 2) return;
-            var pairs = new List<Vector2Int>();
+            var pairs = new DynamicArray<Vector2Int>();
             var inTree = new bool[n];
             var best = new float[n];
             var from = new int[n];
@@ -1563,10 +1592,10 @@ namespace TSim.Runtime.World
                 if (second >= 0 && !HasPair(pairs, i, second)) pairs.Add(new Vector2Int(i, second));
             }
 
-            var heap = new TSim.Collections.MinHeap(Res * Res);
+            var heap = new MinHeap(Res * Res);
             var cost = new float[Res * Res];
             var prev = new int[Res * Res];
-            var path = new List<Vector2>();
+            var path = new DynamicArray<Vector2>();
             foreach (var pr in pairs)
             {
                 var a = _towns[pr.x]; var b = _towns[pr.y];
@@ -1584,7 +1613,7 @@ namespace TSim.Runtime.World
         private float TownDistance(int i, int j) =>
             Vector2.Distance(new Vector2(_towns[i].X, _towns[i].Z), new Vector2(_towns[j].X, _towns[j].Z));
 
-        private static bool HasPair(List<Vector2Int> pairs, int a, int b)
+        private static bool HasPair(DynamicArray<Vector2Int> pairs, int a, int b)
         {
             foreach (var p in pairs) if ((p.x == a && p.y == b) || (p.x == b && p.y == a)) return true;
             return false;
@@ -1598,7 +1627,7 @@ namespace TSim.Runtime.World
         }
 
         // A*: arazi izgarasinda (513 x 513, ~20 m) en ucuz yol. Sonuc yumusatilmis noktalar.
-        private bool RoadPath(Vector2 start, Vector2 goal, TSim.Collections.MinHeap heap, float[] cost, int[] prev, List<Vector2> path)
+        private bool RoadPath(Vector2 start, Vector2 goal, MinHeap heap, float[] cost, int[] prev, DynamicArray<Vector2> path)
         {
             path.Clear();
             int Cell(Vector2 p) => Mathf.Clamp(Mathf.RoundToInt((p.y - MinZ) / _cellZ), 1, Res - 2) * Res
@@ -1639,17 +1668,18 @@ namespace TSim.Runtime.World
             }
             if (!found) return false;
 
-            var raw = new List<Vector2>();
+            var raw = new DynamicArray<Vector2>();
             for (int c = g; c >= 0; c = prev[c])
                 raw.Add(new Vector2(MinX + (c % Res) * _cellX, MinZ + (c / Res) * _cellZ));
             raw.Reverse();
             // Seyrelt (her 3 hucreden biri) ve iki kez Chaikin ile yumusat.
-            var pts = new List<Vector2>();
+            var pts = new DynamicArray<Vector2>();
             for (int i = 0; i < raw.Count; i += 3) pts.Add(raw[i]);
             if (pts[pts.Count - 1] != raw[raw.Count - 1]) pts.Add(raw[raw.Count - 1]);
             for (int it = 0; it < 2 && pts.Count > 2; it++)
             {
-                var sm = new List<Vector2> { pts[0] };
+                var sm = new DynamicArray<Vector2>(pts.Count * 2 + 2);
+                sm.Add(pts[0]);
                 for (int i = 0; i + 1 < pts.Count; i++)
                 {
                     sm.Add(Vector2.Lerp(pts[i], pts[i + 1], 0.25f));
@@ -1687,7 +1717,7 @@ namespace TSim.Runtime.World
             MapNode port = null;
             foreach (var nd in _map.Nodes) if (nd.Type == "liman") port = nd;
             _hasPort = false;
-            if (port == null || !_stationSites.TryGetValue(port.Id, out Site site)) return;
+            if (port == null || !TryGetSite(port.Id, out Site site)) return;
 
             // Saha, Liman istasyonundaki raya paralel kurulur: istasyonun yanindan kiyiya kadar uzanir,
             // iskeleler denize acilir. Tum parcalar bu yerel eksenlerde yerlestirilip dondurulur.
@@ -1800,11 +1830,11 @@ namespace TSim.Runtime.World
         }
 
         // Butun yollar tek mesh: koyu asfalt seritleri.
-        private void BuildRoadMesh(List<Vector3> roads, List<float> widths)
+        private void BuildRoadMesh(DynamicArray<Vector3> roads, DynamicArray<float> widths)
         {
             if (widths.Count == 0) return;
-            var verts = new List<Vector3>(widths.Count * 4);
-            var tris = new List<int>(widths.Count * 6);
+            var verts = new DynamicArray<Vector3>(widths.Count * 4);
+            var tris = new DynamicArray<int>(widths.Count * 6);
             for (int i = 0; i < widths.Count; i++)
             {
                 Vector3 a = roads[2 * i], b = roads[2 * i + 1];
@@ -1817,8 +1847,8 @@ namespace TSim.Runtime.World
                 tris.Add(v); tris.Add(v + 2); tris.Add(v + 1); tris.Add(v); tris.Add(v + 3); tris.Add(v + 2);   // yukaridan bakinca saat yonu: on yuz
             }
             var mesh = Own(new Mesh { name = "Yollar", indexFormat = IndexFormat.UInt32 });
-            mesh.SetVertices(verts);
-            mesh.SetTriangles(tris, 0);
+            mesh.vertices = verts.ToArray();
+            mesh.triangles = tris.ToArray();
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             var go = Own(new GameObject("Yollar"));
