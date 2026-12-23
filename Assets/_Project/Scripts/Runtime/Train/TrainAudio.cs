@@ -18,15 +18,26 @@ namespace TSim.Runtime.Train
         [SerializeField, Range(0f, 1f)] private float brakeVolume = 0.08f;
         [SerializeField, Range(0f, 1f)] private float hornVolume = 0.4f;
 
+        [Header("Gerçek ses dosyaları (Audio klasörü; boş olan kodla üretilir)")]
+        [SerializeField] private AudioClip steamClip;      // buharlı döngü (çuf çuf), hıza göre hızlanır
+        [SerializeField] private AudioClip dieselClip;     // dizel motor döngüsü
+        [SerializeField] private AudioClip electricClip;   // elektrikli; yoksa dizel sesi ince perdeden
+        [SerializeField] private AudioClip whistleClip;    // buharlı düdük (H)
+        [SerializeField] private AudioClip hornClip;       // dizel / elektrik korna (H)
+        [SerializeField] private AudioClip brakeClip;      // fren gıcırtısı döngüsü
+        [SerializeField] private AudioClip clackClip;      // ray eki "tak"
+        [SerializeField] private AudioClip rollingClip;    // tekerlek / ray uğultusu döngüsü (varsa "tak" yerine çalar)
+
         private const int Rate = 22050;
         private const float RailJoint = 25f;      // ray eki aralığı (m)
         private const float WheelTurn = 5.6f;     // buharlı tekerleğin bir turu (m): turda 4 çuf
 
         private TrainController _train;
-        private AudioSource _engine, _brake, _shots;
+        private AudioSource _engine, _brake, _shots, _roll;
         private AudioClip _diesel, _electric, _hiss, _squeal, _chuff, _clack, _whistle, _horn, _crash;
         private float _chuffDist, _railDist;
         private bool _clackSecond;
+        private bool _realSteam, _electricFromDiesel;
         private float _clackDelay;
 
         private void Awake()
@@ -42,12 +53,29 @@ namespace TSim.Runtime.Train
             _horn = Shot("Korna", 1.2f, (t, d) => (Square(311f, t) + Square(370f, t)) * 0.18f * Envelope(t, d));
             _crash = Shot("Carpma", 1.2f, (t, d) => (Rumble(0.08f) * 1.5f + Sin(45f, t) * 0.6f) * Mathf.Exp(-t * 3f));
 
+            // Gerçek dosya bağlıysa onu kullan
+            if (steamClip != null) { _hiss = steamClip; _realSteam = true; }
+            if (dieselClip != null) _diesel = dieselClip;
+            if (electricClip != null) _electric = electricClip;
+            else if (dieselClip != null) { _electric = dieselClip; _electricFromDiesel = true; }
+            if (whistleClip != null) _whistle = whistleClip;
+            if (hornClip != null) _horn = hornClip;
+            if (brakeClip != null) _squeal = brakeClip;
+            if (clackClip != null) _clack = clackClip;
+
             _engine = Source(true);
             _brake = Source(true);
             _brake.clip = _squeal;
             _brake.volume = 0f;
             _brake.Play();
             _shots = Source(false);
+            if (rollingClip != null)
+            {
+                _roll = Source(true);
+                _roll.clip = rollingClip;
+                _roll.volume = 0f;
+                _roll.Play();
+            }
             _train.Derailed += OnDerailed;
         }
 
@@ -70,6 +98,7 @@ namespace TSim.Runtime.Train
         }
 
         private bool Steam => _engine.clip == _hiss;
+        private bool Electric => _train.Locomotive != null && _train.Locomotive.DisplayName.Contains("Elektrik");
 
         private void Update()
         {
@@ -79,6 +108,7 @@ namespace TSim.Runtime.Train
             {
                 _engine.volume = 0f;
                 _brake.volume = 0f;
+                if (_roll != null) _roll.volume = 0f;
                 return;
             }
             PickEngine();
@@ -89,7 +119,13 @@ namespace TSim.Runtime.Train
             float dist = speed * Time.deltaTime;
 
             // Motor
-            if (Steam)
+            if (Steam && _realSteam)
+            {
+                // Gerçek buhar döngüsü: hızlandıkça çuflar sıklaşsın (pitch), dururken kısık
+                _engine.volume = engineVolume * (speed < 0.3f ? 0.15f : 0.5f + 0.5f * k) * (_train.ThrottleOn ? 1f : 0.7f);
+                _engine.pitch = 0.6f + 1.1f * k;
+            }
+            else if (Steam)
             {
                 _engine.volume = engineVolume * (0.15f + (_train.ThrottleOn ? 0.15f : 0f));
                 _engine.pitch = 1f;
@@ -107,11 +143,18 @@ namespace TSim.Runtime.Train
             else
             {
                 _engine.volume = engineVolume * (0.35f + 0.4f * k + (_train.ThrottleOn ? 0.15f : 0f));
-                _engine.pitch = 0.7f + 0.9f * k;
+                _engine.pitch = (Electric && _electricFromDiesel ? 1.4f : 0.7f) + 0.9f * k;
             }
 
-            // Ray ekleri: önce ön boji, kısa süre sonra arka boji (tak ... tak)
-            _railDist += dist;
+            // Tekerlek uğultusu (gerçek dosya): hızla yükselir, dururken susar
+            if (_roll != null)
+            {
+                _roll.volume = railVolume * 2.5f * Mathf.Clamp01(speed / 8f) * (0.5f + 0.5f * k);
+                _roll.pitch = 0.75f + 0.5f * k;
+            }
+
+            // Ray ekleri: önce ön boji, kısa süre sonra arka boji (tak ... tak). Uğultu dosyası varsa onun içinde zaten var.
+            if (_roll == null) _railDist += dist;
             if (_railDist >= RailJoint)
             {
                 _railDist -= RailJoint;
@@ -137,6 +180,9 @@ namespace TSim.Runtime.Train
             var kb = Keyboard.current;
             if (kb != null && kb.hKey.wasPressedThisFrame) _shots.PlayOneShot(Steam ? _whistle : _horn, hornVolume);
         }
+
+        /// <summary>Kayaya bir vuruş (F): kısa, boğuk bir gümleme.</summary>
+        public void PlayHit() => _shots.PlayOneShot(_crash, 0.35f);
 
         private void OnDerailed(int speedKmh, int safeKmh)
         {

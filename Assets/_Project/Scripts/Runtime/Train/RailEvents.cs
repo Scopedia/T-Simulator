@@ -1,6 +1,7 @@
 using TSim.Collections;
 using TSim.Runtime.Core;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace TSim.Runtime.Train
 {
@@ -38,7 +39,8 @@ namespace TSim.Runtime.Train
 
         private const int MaxObstacles = 4;
         private const float RetryDelay = 10f;          // uygun yer yoksa (virajda, duruyor) bu kadar sonra tekrar dene
-        private const string StoppedText = "Stopped at the obstacle. The crew is clearing the line...";
+        private const string StoppedText = "Stopped at the rock. Press F to break it, or wait for the crew.";
+        private const string BrokeText = "You broke the rock, the line is clear!";
         private const string ClearText = "The line is clear again.";
 
         private TrainController _train;
@@ -54,6 +56,9 @@ namespace TSim.Runtime.Train
         private readonly int[] _activeDef = new int[MaxObstacles];
         private readonly bool[] _stoppedAt = new bool[MaxObstacles];
         private readonly int[] _gen = new int[MaxObstacles];
+        private readonly int[] _blows = new int[MaxObstacles];        // F ile kaç kere vuruldu
+        private int _atSlot = -1;                                     // bu karede önünde durduğumuz kaya
+        private TrainAudio _audio;
         private readonly int[] _activeEdge = new int[MaxObstacles];   // engelin durduğu hat
         private readonly float[] _activeS = new float[MaxObstacles];  // hattın A ucundan uzaklığı (m)
         private readonly RaycastHit[] _hits = new RaycastHit[8];
@@ -74,6 +79,7 @@ namespace TSim.Runtime.Train
             _train = GetComponent<TrainController>();
             _feed = GetComponent<TelegraphFeed>();
             _market = GetComponent<MarketController>();
+            _audio = GetComponent<TrainAudio>();
             _rewind = GetComponent<TimeCompass>();
             _train.Derailed += OnDerailed;
 
@@ -96,6 +102,32 @@ namespace TSim.Runtime.Train
             if (GameSession.MenuOpen) return;
             while (_events.TryPopDue(Time.time, out RailEvent e)) Handle(e);
             CheckObstacleAhead();
+            BreakRock();
+        }
+
+        // Kayanın önünde durduysak F ile kır: her basış bir vuruş, HitsToBreak vuruşta kaya kalkar.
+        private void BreakRock()
+        {
+            if (_atSlot < 0) return;
+            var kb = Keyboard.current;
+            if (kb == null || !kb.fKey.wasPressedThisFrame) return;
+            int slot = _atSlot;
+            _blows[slot]++;
+            if (_audio != null) _audio.PlayHit();
+            if (_blows[slot] < events[_activeDef[slot]].HitsToBreak) return;
+            ClearObstacle(slot, false);
+            _feed.Post(BrokeText);
+            _atSlot = -1;
+        }
+
+        /// <summary>Kayanın önünde mi duruyoruz; kaç vuruş yapıldı, kaç gerekiyor (HUD için).</summary>
+        public bool TryRockBreak(out int blows, out int need)
+        {
+            blows = need = 0;
+            if (_atSlot < 0 || _active[_atSlot] == null) return false;
+            blows = _blows[_atSlot];
+            need = events[_activeDef[_atSlot]].HitsToBreak;
+            return true;
         }
 
         private void Handle(RailEvent e)
@@ -147,6 +179,7 @@ namespace TSim.Runtime.Train
             _activeDef[slot] = defIndex;
             _stoppedAt[slot] = false;
             _gen[slot]++;
+            _blows[slot] = 0;
             _activeEdge[slot] = f.Edge;
             _activeS[slot] = s;
 
@@ -172,6 +205,7 @@ namespace TSim.Runtime.Train
         // Her kare: burundan ileri ışın. Bellek ayırmaz (RaycastNonAlloc + hazır dizi).
         private void CheckObstacleAhead()
         {
+            _atSlot = -1;
             if (_train.IsDerailed) return;
             var f = _train.Follower;
             bool any = false;
@@ -202,6 +236,7 @@ namespace TSim.Runtime.Train
                 else
                 {
                     _train.Follower.EmergencyStop();                 // yavaşsın: kayanın önünde dur
+                    _atSlot = slot;
                     if (!_stoppedAt[slot])
                     {
                         // Engelin önünde durduk: ekip ClearTime saniyede yolu açar.

@@ -18,7 +18,8 @@ MonoBehaviour:
   minInterval: 90
   maxInterval: 180
   distanceAhead: 700
-  clearTime: 10
+  clearTime: 25
+  hitsToBreak: 5
   penalty: 150
   safeHitKmh: 15
   warning: Rock slide on the line ahead! Stop before it.

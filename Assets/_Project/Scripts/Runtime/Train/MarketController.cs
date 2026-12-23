@@ -27,6 +27,7 @@ namespace TSim.Runtime.Train
         [SerializeField] private string playerName = "You";
         [SerializeField] private LocomotiveDefinition[] locomotives;   // menüden gelinmediyse (editörde World'den Play)
         [SerializeField] private UpgradeDefinition[] upgrades;         // Upgrades sekmesi
+        [SerializeField, Min(0)] private int demoMoney = 1000;           // F9: sunumda hızlı göstermek için
         [SerializeField, Min(0)] private int repairPricePerKm = 120;    // Tracks sekmesi: eski hattı onarma
 
         private TrainController _train;
@@ -90,6 +91,14 @@ namespace TSim.Runtime.Train
             _consist = GetComponent<TrainConsist>();
         }
 
+        // F9: sunum / demo tuşu. 5 dakikalık sunumda market, onarım ve lokomotif alma hemen gösterilebilsin.
+        private void DemoMoney()
+        {
+            Money += demoMoney;
+            _consist.Tell("Demo: +" + demoMoney + " money");
+            Changed();
+        }
+
         private void Update()
         {
             if (!_ready)
@@ -109,6 +118,7 @@ namespace TSim.Runtime.Train
             bool ctrl = kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed;
             if (ctrl && kb.zKey.wasPressedThisFrame) UndoRepair();
             if (ctrl && kb.yKey.wasPressedThisFrame) RedoRepair();
+            if (kb.f9Key.wasPressedThisFrame) DemoMoney();
             if (kb.lKey.wasPressedThisFrame) AutoLoad();
             if (kb.oKey.wasPressedThisFrame) AutoArrange();
             if (!Open) return;

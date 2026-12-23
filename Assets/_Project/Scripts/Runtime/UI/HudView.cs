@@ -32,6 +32,7 @@ namespace TSim.Runtime.UI
         private string[] _rockTexts;       // "Rayda kaya: önünde dur! 320 m" (10 m adım), dil değişince kurulur
         private const int RockSteps = 60;  // 0..600 m
         private int _lastRock = -2;
+        private string[] _breakTexts;      // "Kayayı kırmak için F: 2/5" (vuruş * 11 + gereken)
         private RailEvents _rail;
         private string[] _curveTexts;      // "Keskin makas: en fazla 47 km/s" (0..MaxKmh), dil değişince kurulur
         private int _lastSafe = -2;
@@ -142,6 +143,9 @@ namespace TSim.Runtime.UI
             for (int i = 0; i <= MaxKmh; i++) _curveTexts[i] = Loc.T(Txt.CurveAhead) + i + " km/h";
             _rockTexts = new string[RockSteps + 1];
             for (int i = 0; i <= RockSteps; i++) _rockTexts[i] = Loc.T(Txt.RockAhead) + (i * 10) + " m";
+            _breakTexts = new string[11 * 11];
+            for (int b = 0; b <= 10; b++)
+                for (int n = 1; n <= 10; n++) _breakTexts[b * 11 + n] = Loc.T(Txt.RockBreak) + b + "/" + n;
             _lastRock = -2;
             _lastSafe = -2;
             // Ekrandakiler yeni dilde yeniden yazılsın
@@ -179,11 +183,13 @@ namespace TSim.Runtime.UI
                 }
 
                 // Hattaki kaya: ne kadar ileride (10 m adımla; metin önceden hazır, bellek ayrılmaz)
-                int rock = _rail != null && _rail.TryObstacleAhead(out float rockM) ? Mathf.Clamp(Mathf.RoundToInt(rockM / 10f), 0, RockSteps) : -1;
+                int rock = -1;
+                if (_rail != null && _rail.TryRockBreak(out int blows, out int need)) rock = 1000 + Mathf.Min(blows, 10) * 11 + need;
+                else if (_rail != null && _rail.TryObstacleAhead(out float rockM)) rock = Mathf.Clamp(Mathf.RoundToInt(rockM / 10f), 0, RockSteps);
                 if (rock != _lastRock && _rockTexts != null)
                 {
                     _lastRock = rock;
-                    _rock.text = rock < 0 ? "" : _rockTexts[rock];
+                    _rock.text = rock < 0 ? "" : rock >= 1000 ? _breakTexts[rock - 1000] : _rockTexts[rock];
                 }
 
                 // GPS: hedef ve kalan mesafe (0.1 km adimla; sadece degisince yazilir)
