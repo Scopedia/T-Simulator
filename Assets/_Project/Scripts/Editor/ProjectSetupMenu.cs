@@ -148,6 +148,20 @@ namespace TSim.Editor
             return all;
         }
 
+        /// <summary>Demiryolu olayları: Data/Events altında olay tanımları (yoksa oluşturur).</summary>
+        public static RailEventDefinition[] RailEventDefs()
+        {
+            Folder(Root + "Data/Events");
+            string path = Root + "Data/Events/RockSlide.asset";
+            var def = AssetDatabase.LoadAssetAtPath<RailEventDefinition>(path);
+            if (def == null)
+            {
+                def = ScriptableObject.CreateInstance<RailEventDefinition>();   // varsayılan değerler sınıfta
+                AssetDatabase.CreateAsset(def, path);
+            }
+            return new[] { def };
+        }
+
         /// <summary>Tren geliştirmeleri: Data/Upgrades altında 4 asset (yoksa oluşturur).</summary>
         public static UpgradeDefinition[] Upgrades()
         {

@@ -14,6 +14,7 @@ namespace TSim.Runtime.UI
         Next, Destination, NoDestination, NoRoute, TurnBack,
         SwitchLeft, SwitchStraight, SwitchRight, GearReverse, GearForward, Wagons, CurveAhead,
         Pickup, TurnForward,
+        Display, Resolution, Graphics, VSync, Volume, Fullscreen, Windowed, On, Off,
         Count   // en sonda kalsın: tablo uzunluğu kontrolü için
     }
 
@@ -30,7 +31,7 @@ namespace TSim.Runtime.UI
         {
             "T-SIMULATOR", "Rail career  ·  steam to electric", "New game", "Settings", "Quit", "Back", "Start",
             "Station", "Start station", "Language", "English",
-            "W/S drive   A/D switch   G GPS   E jobs   M map   R rewind   Esc menu",
+            "W/S drive   A/D switch   H horn   G GPS   E jobs   M map   R rewind   Esc menu",
             "Pick your first job: Up/Down + Enter. The train turns to face its route.",
             "PAUSED", "Resume", "Main menu",
             "Next: ", "Destination: ", "No destination  (G to choose)", "No route: you need to turn back",
@@ -38,13 +39,14 @@ namespace TSim.Runtime.UI
             "Switch: LEFT  (A / D)", "Switch: STRAIGHT  (A / D)", "Switch: RIGHT  (A / D)", "REVERSE", "FORWARD",
             "Wagons: ", "Sharp switch ahead: max ",
             "Pick up at: ", "Shorter route ahead: stop and go forward (W)",
+            "Display", "Resolution", "Graphics", "VSync", "Volume", "Fullscreen", "Windowed", "On", "Off",
         };
 
         private static readonly string[] Turkish =
         {
             "T-SIMULATOR", "Demiryolu kariyeri  ·  buhardan elektriğe", "Yeni oyun", "Ayarlar", "Çıkış", "Geri", "Başla",
             "İstasyon", "Başlangıç istasyonu", "Dil", "Türkçe",
-            "W/S sür   A/D makas   G GPS   E işler   M harita   R geri sar   Esc menü",
+            "W/S sür   A/D makas   H düdük   G GPS   E işler   M harita   R geri sar   Esc menü",
             "İlk işini seç: Yukarı/Aşağı + Enter. Tren rotasına göre kendisi döner.",
             "DURAKLATILDI", "Devam et", "Ana menü",
             "Sıradaki: ", "Hedef: ", "Hedef yok  (G ile seç)", "Rota yok: geri dönmen gerek",
@@ -52,6 +54,7 @@ namespace TSim.Runtime.UI
             "Makas: SOL  (A / D)", "Makas: DÜZ  (A / D)", "Makas: SAĞ  (A / D)", "GERİ", "İLERİ",
             "Vagon: ", "Keskin makas: en fazla ",
             "Yükleme: ", "Kısa yol önde: dur ve ileri git (W)",
+            "Ekran", "Çözünürlük", "Grafik", "VSync", "Ses", "Tam ekran", "Pencere", "Açık", "Kapalı",
         };
 
         private static bool _loaded;

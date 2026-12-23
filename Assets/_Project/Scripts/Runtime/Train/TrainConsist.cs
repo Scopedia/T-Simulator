@@ -21,7 +21,7 @@ namespace TSim.Runtime.Train
         [SerializeField, Min(1)] private int maxWagons = 12;
         [SerializeField, Min(0)] private int maxExtraWagons = 6;   // kapasite geliştirmesiyle en fazla bu kadar daha
         [SerializeField, Min(1)] private int cutSize = 3;          // E ile bir seferde baglanan vagon
-        [SerializeField, Min(0f)] private float couplerGap = 1.2f; // iki vagon arasi bosluk (m)
+        [SerializeField, Min(0f)] private float couplerGap = 0.4f; // iki vagon arasi bosluk (m)
         [SerializeField, Min(10f)] private float stationRadius = 170f;
 
         private const float StopSpeed = 0.3f;                     // m/s; bundan yavassa "durdun"
@@ -232,6 +232,7 @@ namespace TSim.Runtime.Train
         {
             var root = new GameObject(name).transform;
             root.SetParent(holder, false);
+            root.rotation = Quaternion.identity;   // ölçüm düz duruşta: dönük ölçülünce boy uzun çıkar, araya boşluk girer
             var model = Instantiate(prefab, root).transform;
             model.localPosition = Vector3.zero;
             model.localRotation = Quaternion.identity;

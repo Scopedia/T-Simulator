@@ -42,6 +42,18 @@ namespace TSim.Simulation
         public float MaxSpeed(int edge) => _maxSpeed[edge];
         public bool Usable(int edge) => _usable[edge];
 
+        /// <summary>
+        /// Hattı kullanıma aç / kapat (eski hattın onarımı, TrackEditHistory komutları). Makas geçişleri
+        /// önceden hesaplandıysa yeniden hesaplanır ki GPS yeni hattı görsün. O(E · derece)
+        /// </summary>
+        public void SetUsable(int edge, bool usable)
+        {
+            if (_usable[edge] == usable) return;
+            _usable[edge] = usable;
+            if (TurnsBuilt) BuildTurns(_maxTurnDeg);
+        }
+        private float _maxTurnDeg = 115f;
+
         // ------------------------------------------------------------ yönlü geçişler (GPS için)
         // "Yay" (arc) = bir hattın bir yöndeki hali: arc = hat * 2 + (B'ye doğru ise 1, A'ya doğru ise 0).
         // Bir yayın sonundaki düğümde trenin hangi yaylara GERÇEKTEN girebildiği (makastaki açı en fazla
@@ -66,6 +78,7 @@ namespace TSim.Simulation
         /// </summary>
         public void BuildTurns(float maxTurnDeg)
         {
+            _maxTurnDeg = maxTurnDeg;
             int arcs = ArcCount;
             var tmp = new int[arcs * 8];
             int total = 0;

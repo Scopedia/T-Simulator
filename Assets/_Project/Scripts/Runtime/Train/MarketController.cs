@@ -18,8 +18,8 @@ namespace TSim.Runtime.Train
     public sealed class MarketController : MonoBehaviour
     {
         // Skor tablosu (10 000 sürücü, Hybrid Quick Sort) ayrı sekme değil: sıralaman para yazısının yanında görünür.
-        public enum Tab { Jobs, Locos, Upgrades, Top5, Deliveries }
-        private const int TabCount = 5;
+        public enum Tab { Jobs, Locos, Upgrades, Tracks, Top5, Deliveries }
+        private const int TabCount = 6;
 
         [SerializeField] private CargoDefinition[] cargos;
         [SerializeField, Min(1)] private int jobsPerStation = 4;
@@ -27,6 +27,7 @@ namespace TSim.Runtime.Train
         [SerializeField] private string playerName = "You";
         [SerializeField] private LocomotiveDefinition[] locomotives;   // menüden gelinmediyse (editörde World'den Play)
         [SerializeField] private UpgradeDefinition[] upgrades;         // Upgrades sekmesi
+        [SerializeField, Min(0)] private int repairPricePerKm = 120;    // Tracks sekmesi: eski hattı onarma
 
         private TrainController _train;
         private TrainConsist _consist;
@@ -44,6 +45,9 @@ namespace TSim.Runtime.Train
         private bool[] _licensed;              // yük ruhsatı var mı (yük türüne göre)
         private int[] _licenseRows;            // Upgrades sekmesinde ruhsat satırları: hangi yük
         private bool _wasStopped;
+        private PlatformQueue _platform;       // istasyonlarda alınmış işlerin sırası (önce alınan önce bağlanır)
+        private TrackEditHistory _edits;       // ray onarımları: Ctrl+Z geri al, Ctrl+Y yeniden yap (Stack + Command)
+        private int[] _oldEdges;               // haritadaki eski (paslı) hatlar
 
         public bool Ready => _ready;
         public bool Open { get; private set; }
@@ -102,19 +106,23 @@ namespace TSim.Runtime.Train
             _wasStopped = stopped;
 
             if (kb.eKey.wasPressedThisFrame) { Open = !Open; Changed(); }
+            bool ctrl = kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed;
+            if (ctrl && kb.zKey.wasPressedThisFrame) UndoRepair();
+            if (ctrl && kb.yKey.wasPressedThisFrame) RedoRepair();
             if (kb.lKey.wasPressedThisFrame) AutoLoad();
             if (kb.oKey.wasPressedThisFrame) AutoArrange();
             if (!Open) return;
 
             if (kb.tabKey.wasPressedThisFrame) { CurrentTab = (Tab)(((int)CurrentTab + 1) % TabCount); Selected = 0; Changed(); }
-            if (CurrentTab == Tab.Locos || CurrentTab == Tab.Upgrades)
+            if (CurrentTab == Tab.Locos || CurrentTab == Tab.Upgrades || CurrentTab == Tab.Tracks)
             {
-                int rows = CurrentTab == Tab.Locos ? LocoCount : ShopRows;
+                int rows = CurrentTab == Tab.Locos ? LocoCount : CurrentTab == Tab.Tracks ? TrackCount : ShopRows;
                 if (kb.downArrowKey.wasPressedThisFrame && Selected < rows - 1) { Selected++; Changed(); }
                 if (kb.upArrowKey.wasPressedThisFrame && Selected > 0) { Selected--; Changed(); }
                 if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)
                 {
                     if (CurrentTab == Tab.Locos) BuyOrUse(Selected);
+                    else if (CurrentTab == Tab.Tracks) RepairTrack(Selected);
                     else BuyUpgrade(Selected);
                 }
                 return;
@@ -171,6 +179,73 @@ namespace TSim.Runtime.Train
             _baseCapacity = _consist.MaxWagons;
             _owned = new bool[LocoCount];
             for (int i = 0; i < _owned.Length; i++) _owned[i] = LocoInUse(i);   // başta sadece kullandığımız (buharlı)
+            _platform = new PlatformQueue(nodes);
+            _edits = new TrackEditHistory();
+            var net = _train.Network;
+            int old = 0;
+            for (int e = 0; e < net.EdgeCount; e++) if (!net.Usable(e)) old++;
+            _oldEdges = new int[old];
+            for (int e = 0, k = 0; e < net.EdgeCount; e++) if (!net.Usable(e)) _oldEdges[k++] = e;
+            Changed();
+        }
+
+        // ------------------------------------------------------------ ray onarımı (Tracks sekmesi)
+        public int TrackCount => _oldEdges == null ? 0 : _oldEdges.Length;
+        public int TrackEdge(int row) => _oldEdges[row];
+        public string TrackName(int row)
+        {
+            var net = _train.Network;
+            int e = _oldEdges[row];
+            return StationName(net.A(e)) + " - " + StationName(net.B(e));
+        }
+        public float TrackKm(int row) => _train.Network.Line(_oldEdges[row]).Length / 1000f;
+        public int TrackPrice(int row) => Mathf.RoundToInt(TrackKm(row) * repairPricePerKm);
+        public bool TrackRepaired(int row) => _train.Network.Usable(_oldEdges[row]);
+        public int UndoCount => _edits == null ? 0 : _edits.UndoCount;
+        public int RedoCount => _edits == null ? 0 : _edits.RedoCount;
+
+        private void RepairTrack(int row)
+        {
+            if (row < 0 || row >= TrackCount) return;
+            if (TrackRepaired(row)) { _consist.Tell("Already repaired (Ctrl+Z to undo)"); return; }
+            int price = TrackPrice(row);
+            if (Money < price) { _consist.Tell("Not enough money: repair costs " + price); return; }
+            Money -= price;
+            _edits.Execute(new RepairTrackCommand(_train.Network, _oldEdges[row], price));
+            _train.Replan();
+            _consist.Tell("Line " + TrackName(row) + " repaired (-" + price + ")  ·  Ctrl+Z undo");
+            Changed();
+        }
+
+        // Ctrl+Z: son onarımı geri al, parası iade. Üzerinde durduğumuz hat kapatılamaz.
+        private void UndoRepair()
+        {
+            if (!_edits.Undo(out ITrackCommand cmd)) { _consist.Tell("Nothing to undo"); return; }
+            if (cmd is RepairTrackCommand rc && rc.Edge == _train.Follower.Edge)
+            {
+                _edits.Redo(out _);
+                _consist.Tell("Can't close the line the train is on");
+                return;
+            }
+            Money += cmd.Cost;
+            _train.Replan();
+            _consist.Tell("Repair undone (+" + cmd.Cost + ")  ·  Ctrl+Y redo");
+            Changed();
+        }
+
+        // Ctrl+Y: geri alınan onarımı yeniden yap (para yetmezse olmaz).
+        private void RedoRepair()
+        {
+            if (!_edits.Redo(out ITrackCommand cmd)) { _consist.Tell("Nothing to redo"); return; }
+            if (Money < cmd.Cost)
+            {
+                _edits.Undo(out _);
+                _consist.Tell("Not enough money to redo (" + cmd.Cost + ")");
+                return;
+            }
+            Money -= cmd.Cost;
+            _train.Replan();
+            _consist.Tell("Repair redone (-" + cmd.Cost + ")");
             Changed();
         }
 
@@ -205,6 +280,7 @@ namespace TSim.Runtime.Train
                 if (_board[i].State == JobState.Taken || _board[i].State == JobState.Loaded) taken += _board[i].Wagons;
             if (taken + job.Wagons > _consist.MaxWagons) { _consist.Tell("Not enough room on the train"); return; }
             job.State = JobState.Taken;
+            _platform.Arrive(job.From, job.Id);              // istasyonun sırasına gir
             _train.SetDestination(job.From, true);
             _consist.Tell("Job taken: stop at " + StationName(job.From) + ", the wagons couple automatically");
             Refresh();
@@ -222,18 +298,28 @@ namespace TSim.Runtime.Train
         }
 
         /// <summary>Tren 'node' istasyonunda durdu: buradan yüklenecek alınmış işler varsa bağla.</summary>
+        private Job FindJob(int id)
+        {
+            for (int i = 0; i < _board.Count; i++) if (_board[i].Id == id) return _board[i];
+            return null;
+        }
+
         public bool TryLoadJobs(int node)
         {
             if (!_ready) return false;
             int loaded = 0, lastTo = -1;
-            for (int i = 0; i < _board.Count; i++)
+            // Peron sırası (PlatformQueue, FIFO): bu istasyonda önce alınan iş önce bağlanır.
+            // Sığmayan iş sıranın sonuna geri girer; iptal olmuş iş sıradan düşer.
+            int waiting = _platform.Waiting(node);
+            for (int w = 0; w < waiting; w++)
             {
-                var job = _board[i];
-                if (job.State != JobState.Taken || job.From != node) continue;
+                if (!_platform.TryBoard(node, out int id)) break;
+                var job = FindJob(id);
+                if (job == null || job.State != JobState.Taken || job.From != node) continue;
                 int kind = _info[job.Cargo].WagonKind;
                 if (kind < 0) continue;
                 int n = _consist.AttachJob(kind, job.Wagons, job.Id);
-                if (n <= 0) continue;
+                if (n <= 0) { _platform.Arrive(node, id); continue; }
                 job.State = JobState.Loaded;
                 loaded += n;
                 lastTo = job.To;
@@ -293,7 +379,7 @@ namespace TSim.Runtime.Train
             if (node < 0) { _consist.Tell("No station nearby"); return; }
             int n = _board.AutoLoad(node, _consist.FreeSlots, _picked, _licensed);
             if (n == 0) { _consist.Tell("No jobs that fit here"); return; }
-            for (int i = 0; i < n; i++) _picked[i].State = JobState.Taken;
+            for (int i = 0; i < n; i++) { _picked[i].State = JobState.Taken; _platform.Arrive(_picked[i].From, _picked[i].Id); }
             TryLoadJobs(node);
         }
 
@@ -367,11 +453,12 @@ namespace TSim.Runtime.Train
         public void ClickRow(int index)
         {
             int rows = CurrentTab == Tab.Jobs ? _board.Count : CurrentTab == Tab.Locos ? LocoCount
-                     : CurrentTab == Tab.Upgrades ? ShopRows : 0;
+                     : CurrentTab == Tab.Upgrades ? ShopRows : CurrentTab == Tab.Tracks ? TrackCount : 0;
             if (index < 0 || index >= rows) return;
             if (index != Selected) { Selected = index; Changed(); return; }
             if (CurrentTab == Tab.Jobs) TakeSelected();
             else if (CurrentTab == Tab.Locos) BuyOrUse(index);
+            else if (CurrentTab == Tab.Tracks) RepairTrack(index);
             else BuyUpgrade(index);
         }
 

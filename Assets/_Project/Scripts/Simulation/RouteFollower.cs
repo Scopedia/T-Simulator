@@ -66,6 +66,9 @@ namespace TSim.Simulation
         }
         public float SpeedKmh => _mover.SpeedKmh;
 
+        /// <summary>Treni anında durdur (engelin önünde). Hız 0 olur, gaz verilirse yine hızlanır.</summary>
+        public void EmergencyStop() => _mover.Stop();
+
         /// <summary>GPS'in onerdigi, siradaki dugumde girilecek hat (-1: yok). A/D secimi bunu ezer.</summary>
         public int PreferredEdge { get; set; } = -1;
 

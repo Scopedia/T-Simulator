@@ -73,6 +73,9 @@ namespace TSim.Runtime.Train
         private int _facedFor = -1;
 
         /// <summary>GPS hedefini bir istasyona ayarla (iş alınınca). -1: hedefi kaldır.</summary>
+        /// <summary>Ağ değişti (hat onarıldı / kapandı): GPS rotayı yeniden hesaplasın.</summary>
+        public void Replan() => _plannedFrom = -1;
+
         public void SetDestination(int node, bool pickup = false)
         {
             DestinationIsPickup = node >= 0 && pickup;
@@ -93,13 +96,17 @@ namespace TSim.Runtime.Train
         {
             if (GetComponent<TimeRewind>() == null) gameObject.AddComponent<TimeRewind>();   // R: geri sarma
             if (GetComponent<TelegraphFeed>() == null) gameObject.AddComponent<TelegraphFeed>();
-            if (GetComponent<RailEvents>() == null) gameObject.AddComponent<RailEvents>();   // raydan çıkma, olaylar
+            if (GetComponent<RailEvents>() == null) gameObject.AddComponent<RailEvents>();
+            if (GetComponent<TrainAudio>() == null) gameObject.AddComponent<TrainAudio>();     // kodla üretilen sesler
         }
 
         // ------------------------------------------------------------ raydan çıkma
         /// <summary>Tren raydan çıktı: (hız km/s, virajın güvenli hızı km/s). RailEvents dinler.</summary>
         public event Action<int, int> Derailed;
         public bool IsDerailed { get; private set; }
+        /// <summary>Bu karede gaz (W) / fren (S) basılı mı (sesler için).</summary>
+        public bool ThrottleOn { get; private set; }
+        public bool BrakeOn { get; private set; }
         private const float DerailTilt = 28f;            // devrilme görüntüsü (derece)
         private const float DerailFactor = 1.5f;         // güvenli hızın %50 üstü: raydan çıkar (HUD üstünde kırmızı uyarır)
 
@@ -110,6 +117,17 @@ namespace TSim.Runtime.Train
             int safe = Mathf.RoundToInt(_follower.CurveSafeSpeed * 3.6f);
             if (_model != null) _model.transform.localRotation *= Quaternion.Euler(0f, 0f, DerailTilt);
             Derailed?.Invoke(speed, safe);
+        }
+
+        /// <summary>Hattaki engele hızlı çarptı (RailEvents çağırır): raydan çıkma gibi, güvenli hız yerine -1 gelir.</summary>
+        public void Crash()
+        {
+            if (IsDerailed) return;
+            IsDerailed = true;
+            int speed = Mathf.RoundToInt(_follower.SpeedKmh);
+            _follower.EmergencyStop();
+            if (_model != null) _model.transform.localRotation *= Quaternion.Euler(0f, 0f, DerailTilt);
+            Derailed?.Invoke(speed, -1);
         }
 
         /// <summary>Raydan çıktıktan sonra: treni istasyonun peronuna koy (RailEvents çağırır).</summary>
@@ -286,7 +304,9 @@ namespace TSim.Runtime.Train
             }
             if (_atStart && _follower.Speed > 0.1f) _atStart = false;
             TrackHistory();
-            _follower.Drive(kb != null && kb.wKey.isPressed, kb != null && kb.sKey.isPressed, Time.deltaTime);
+            ThrottleOn = kb != null && kb.wKey.isPressed;
+            BrakeOn = kb != null && kb.sKey.isPressed;
+            _follower.Drive(ThrottleOn, BrakeOn, Time.deltaTime);
             if (_follower.OnCurve && _follower.Speed > _follower.CurveSafeSpeed * DerailFactor) { Derail(); return; }
             UpdateRoute();
             ApplyPose(false);
@@ -418,7 +438,7 @@ namespace TSim.Runtime.Train
             t.localRotation = Quaternion.Euler(0f, yaw, 0f);
             b = LocalBounds(go);
             t.localPosition = new Vector3(-b.center.x, -b.min.y, -b.center.z);
-            LocoLength = Mathf.Max(6f, b.size.z);
+            LocoLength = Mathf.Max(6f, b.size.z - locomotive.LengthTrim);
             transform.rotation = savedRot;
         }
 
