@@ -8,12 +8,13 @@ namespace TSim.Editor
 {
     /// <summary>
     /// Üst menüde "T-Sim > Boot Sahnesini Kur": ana menü sahnesini (Boot) kodla kurar, Build Settings'e
-    /// Boot'u ilk sahne yapar, sonra World'ü açıp oyun menüsünü (kalkış + Esc) ekler.
+    /// Boot'u ilk sahne yapar, Station sahnesini kurar, sonra World'ü açıp oyun menüsünü (kalkış + Esc) ekler.
     /// </summary>
     public static class BootSetupMenu
     {
         private const string BootPath = "Assets/_Project/Scenes/Boot.unity";
         private const string WorldPath = "Assets/_Project/Scenes/World.unity";
+        private const string StationPath = "Assets/_Project/Scenes/Station.unity";
 
         [MenuItem("T-Sim/Boot Sahnesini Kur")]
         public static void Setup()
@@ -40,11 +41,17 @@ namespace TSim.Editor
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorSceneManager.SaveScene(scene, BootPath);
 
-            // Build Settings: önce Boot (ana menü), sonra World.
+            // Station: istasyonda durunca World'ün üstüne açılan sahne. Kamera / ışık yok, onlar World'de.
+            var station = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            new GameObject("Station Screen").AddComponent<StationScreen>();
+            EditorSceneManager.SaveScene(station, StationPath);
+
+            // Build Settings: önce Boot (ana menü), sonra World ve Station.
             EditorBuildSettings.scenes = new[]
             {
                 new EditorBuildSettingsScene(BootPath, true),
                 new EditorBuildSettingsScene(WorldPath, true),
+                new EditorBuildSettingsScene(StationPath, true),
             };
 
             // World'e oyun menüsünü ekle (Treni Sahneye Koy bunu da kurar) ve kaydet.

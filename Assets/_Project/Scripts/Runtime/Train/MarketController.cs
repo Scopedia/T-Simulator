@@ -307,13 +307,21 @@ namespace TSim.Runtime.Train
             TryLoadJobs(node);
         }
 
-        /// <summary>Tren 'node' istasyonunda durdu: buradan yüklenecek alınmış işler varsa bağla.</summary>
+        // Station sahnesi için: perondaki sıra
+        public int WaitingAt(int node) => _platform.Waiting(node);
+        public bool TryNextAt(int node, out Job job)
+        {
+            job = _platform.TryPeekNext(node, out int id) ? FindJob(id) : null;
+            return job != null && job.State == JobState.Taken;
+        }
+
         private Job FindJob(int id)
         {
             for (int i = 0; i < _board.Count; i++) if (_board[i].Id == id) return _board[i];
             return null;
         }
 
+        /// <summary>Tren 'node' istasyonunda durdu: buradan yüklenecek alınmış işler varsa bağla.</summary>
         public bool TryLoadJobs(int node)
         {
             if (!_ready) return false;

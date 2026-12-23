@@ -17,8 +17,11 @@ namespace TSim.Runtime.Core
         public static bool ShowMainMenu { get; set; }                     // World açılınca ana menü gösterilsin mi
         /// <summary>Bir menü açık: oyun tuşları (sürüş, iş panosu, vagon) çalışmaz.</summary>
         public static bool MenuOpen { get; set; }
+        /// <summary>Trenin durduğu istasyon, yoksa -1 (StationLoader yazar, Station sahnesi okur).</summary>
+        public static int CurrentStation { get; set; } = -1;
 
         public const string BootScene = "Boot";
         public const string WorldScene = "World";
+        public const string StationScene = "Station";   // World'ün üstüne açılır (additive)
     }
 }
