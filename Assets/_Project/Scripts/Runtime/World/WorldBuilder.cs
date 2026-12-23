@@ -41,6 +41,7 @@ namespace TSim.Runtime.World
         [SerializeField] private GameObject ev;
 
         [Header("Zemin dokulari (0 cimen, 1 tarla, 2 kaya, 3 kum, 4 kar, 5 cakil)")]
+        [SerializeField] private Material terrainMaterial;   // URP Terrain/Lit: asset olarak bağlı ki build'de shader silinmesin (yoksa arazi pembe)
         [SerializeField] private Texture2D[] zeminDokulari = new Texture2D[6];
         [SerializeField] private Texture2D[] zeminNormalleri = new Texture2D[6];
 
@@ -589,8 +590,12 @@ namespace TSim.Runtime.World
             tGo.transform.position = new Vector3(MinX, TerrainBase, MinZ);
             _terrain = tGo.GetComponent<Terrain>();
             _terrain.heightmapPixelError = 2f;
-            var sh = Shader.Find("Universal Render Pipeline/Terrain/Lit");
-            if (sh != null) _terrain.materialTemplate = Own(new Material(sh));
+            if (terrainMaterial != null) _terrain.materialTemplate = Own(new Material(terrainMaterial));
+            else
+            {
+                var sh = Shader.Find("Universal Render Pipeline/Terrain/Lit");   // editörde çalışır, build'de olmayabilir
+                if (sh != null) _terrain.materialTemplate = Own(new Material(sh));
+            }
         }
 
         // Kiyi cizgisi kuzeyden guneye siralidir; her arazi satiri (z) icin kiyinin x'ini bul.
