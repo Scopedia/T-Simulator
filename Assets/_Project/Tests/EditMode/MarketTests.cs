@@ -26,9 +26,9 @@ namespace TSim.Tests
                             ProducedAt = new[] { "liman" }, AcceptedAt = new[] { "sehir" } },
         };
 
-        private static JobBoard Board(int perStation = 6)
+        private static MarketBoard Board(int perStation = 6)
         {
-            var b = new JobBoard(64);
+            var b = new MarketBoard(64);
             b.Generate(new Random(3), Types, Names, Cargos(), Planner(), perStation, 12);
             return b;
         }
@@ -53,7 +53,7 @@ namespace TSim.Tests
         public void SortBy_Pay_IsDescending()
         {
             var b = Board();
-            b.SortBy(JobBoard.Column.Pay);
+            b.SortBy(MarketBoard.Column.Pay);
             for (int i = 1; i < b.Count; i++) Assert.GreaterOrEqual(b[i - 1].Pay, b[i].Pay);
         }
 
@@ -61,8 +61,8 @@ namespace TSim.Tests
         public void SortBy_IsStable_MultiColumn()
         {
             var b = Board();
-            b.SortBy(JobBoard.Column.Pay);
-            b.SortBy(JobBoard.Column.To);                        // varışa göre; aynı varışta ücret sırası kalmalı
+            b.SortBy(MarketBoard.Column.Pay);
+            b.SortBy(MarketBoard.Column.To);                        // varışa göre; aynı varışta ücret sırası kalmalı
             for (int i = 1; i < b.Count; i++)
                 if (b[i - 1].To == b[i].To) Assert.GreaterOrEqual(b[i - 1].Pay, b[i].Pay);
         }
@@ -74,7 +74,7 @@ namespace TSim.Tests
             var top = new Job[5];
             int n = b.TopByPay(5, top);
             Assert.AreEqual(Math.Min(5, b.Count), n);
-            b.SortBy(JobBoard.Column.Pay);
+            b.SortBy(MarketBoard.Column.Pay);
             for (int i = 0; i < n; i++) Assert.AreEqual(b[i].Pay, top[i].Pay);   // tam sıralamayla aynı ilk 5
         }
 

@@ -94,7 +94,7 @@ namespace TSim.Runtime.Train
         // Start, butun OnEnable'lardan sonra calisir; dunya o sirada kurulmus olur.
         private void Awake()
         {
-            if (GetComponent<TimeRewind>() == null) gameObject.AddComponent<TimeRewind>();   // R: geri sarma
+            if (GetComponent<TimeCompass>() == null) gameObject.AddComponent<TimeCompass>();   // R: geri sarma
             if (GetComponent<TelegraphFeed>() == null) gameObject.AddComponent<TelegraphFeed>();
             if (GetComponent<RailEvents>() == null) gameObject.AddComponent<RailEvents>();
             if (GetComponent<TrainAudio>() == null) gameObject.AddComponent<TrainAudio>();     // kodla üretilen sesler
@@ -271,7 +271,7 @@ namespace TSim.Runtime.Train
             return true;
         }
 
-        /// <summary>Geri sarma (TimeRewind): treni kaydedilmiş yere koy; tren durmuş olur.</summary>
+        /// <summary>Geri sarma (TimeCompass): treni kaydedilmiş yere koy; tren durmuş olur.</summary>
         public void RewindTo(int edge, float distanceFromA, bool noseTowardB)
         {
             _follower = MakeFollower(edge, distanceFromA, noseTowardB);

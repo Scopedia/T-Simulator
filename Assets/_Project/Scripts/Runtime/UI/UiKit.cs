@@ -103,7 +103,7 @@ namespace TSim.Runtime.UI
             var c = b.colors;
             c.normalColor = new Color(1f, 1f, 1f, 0.05f);
             c.highlightedColor = new Color(1f, 0.62f, 0.15f, 0.9f);
-            c.selectedColor = c.highlightedColor;
+            c.selectedColor = c.normalColor;         // tıklanan düğme turuncu kalmasın (sadece fare üstündeyken)
             c.pressedColor = new Color(1f, 0.75f, 0.35f, 1f);
             c.fadeDuration = 0.08f;
             b.colors = c;

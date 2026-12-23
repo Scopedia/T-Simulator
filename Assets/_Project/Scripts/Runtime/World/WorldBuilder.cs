@@ -41,6 +41,7 @@ namespace TSim.Runtime.World
         [SerializeField] private GameObject ev;
 
         [Header("Zemin dokulari (0 cimen, 1 tarla, 2 kaya, 3 kum, 4 kar, 5 cakil)")]
+        [SerializeField] private Material terrainMaterial;   // URP Terrain/Lit: asset olarak bağlı ki build'de shader silinmesin (yoksa arazi pembe)
         [SerializeField] private Texture2D[] zeminDokulari = new Texture2D[6];
         [SerializeField] private Texture2D[] zeminNormalleri = new Texture2D[6];
 
@@ -589,8 +590,12 @@ namespace TSim.Runtime.World
             tGo.transform.position = new Vector3(MinX, TerrainBase, MinZ);
             _terrain = tGo.GetComponent<Terrain>();
             _terrain.heightmapPixelError = 2f;
-            var sh = Shader.Find("Universal Render Pipeline/Terrain/Lit");
-            if (sh != null) _terrain.materialTemplate = Own(new Material(sh));
+            if (terrainMaterial != null) _terrain.materialTemplate = Own(new Material(terrainMaterial));
+            else
+            {
+                var sh = Shader.Find("Universal Render Pipeline/Terrain/Lit");   // editörde çalışır, build'de olmayabilir
+                if (sh != null) _terrain.materialTemplate = Own(new Material(sh));
+            }
         }
 
         // Kiyi cizgisi kuzeyden guneye siralidir; her arazi satiri (z) icin kiyinin x'ini bul.
@@ -1121,6 +1126,27 @@ namespace TSim.Runtime.World
         }
 
         // ------------------------------------------------------------ katener
+        // (x, z) noktası 'self' dışındaki bir hatta r metreden yakın mı? (sadece harita kurulurken, bir kez)
+        private bool NearOtherLine(int self, float x, float z, float r)
+        {
+            float r2 = r * r;
+            for (int e = 0; e < _edgeLines.Length; e++)
+            {
+                if (e == self) continue;
+                var line = _edgeLines[e];
+                for (int i = 1; i < line.PointCount; i++)
+                {
+                    float ax = line.X(i - 1), az = line.Z(i - 1), bx = line.X(i), bz = line.Z(i);
+                    float dx = bx - ax, dz = bz - az;
+                    float len2 = dx * dx + dz * dz;
+                    float u = len2 > 0f ? Mathf.Clamp01(((x - ax) * dx + (z - az) * dz) / len2) : 0f;
+                    float px = ax + dx * u - x, pz = az + dz * u - z;
+                    if (px * px + pz * pz < r2) return true;
+                }
+            }
+            return false;
+        }
+
         private void BuildCatenary()
         {
             Material wire = Mat(new Color(0.15f, 0.15f, 0.16f), 0.3f);
@@ -1131,6 +1157,7 @@ namespace TSim.Runtime.World
                 for (float s = 0f; s < line.Length; s += 60f)
                 {
                     line.Sample(s, out float x, out float z, out float dx, out float dz);
+                    if (NearOtherLine(e, x, z, 9f)) continue;      // makas / paralel hat: direk öbür rayın ortasına düşmesin
                     Place(katener, new Vector3(x, 0f, z), Yaw(dx, dz));
                 }
 

@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace TSim.Runtime.UI
 {
     /// <summary>
-    /// İş panosunun ekranı (E). Sekmeler ve satırlar fareyle de seçilir. Sadece çizer; bütün işi MarketController ve saf C# JobBoard yapar.
+    /// İş panosunun ekranı (E). Sekmeler ve satırlar fareyle de seçilir. Sadece çizer; bütün işi MarketController ve saf C# MarketBoard yapar.
     /// Zero GC: yazılar sadece pano değişince (MarketController.Version artınca) yenilenir; her karede
     /// string üretilmez. Satırların yazıları da o anda bir kez kurulur.
     /// </summary>

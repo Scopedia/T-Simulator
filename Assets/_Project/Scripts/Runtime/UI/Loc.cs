@@ -15,6 +15,7 @@ namespace TSim.Runtime.UI
         SwitchLeft, SwitchStraight, SwitchRight, GearReverse, GearForward, Wagons, CurveAhead,
         Pickup, TurnForward,
         Display, Resolution, Graphics, VSync, Volume, Fullscreen, Windowed, On, Off,
+        RockAhead,
         Count   // en sonda kalsın: tablo uzunluğu kontrolü için
     }
 
@@ -40,6 +41,7 @@ namespace TSim.Runtime.UI
             "Wagons: ", "Sharp switch ahead: max ",
             "Pick up at: ", "Shorter route ahead: stop and go forward (W)",
             "Display", "Resolution", "Graphics", "VSync", "Volume", "Fullscreen", "Windowed", "On", "Off",
+            "ROCK ON THE LINE: stop before it! ",
         };
 
         private static readonly string[] Turkish =
@@ -55,6 +57,7 @@ namespace TSim.Runtime.UI
             "Vagon: ", "Keskin makas: en fazla ",
             "Yükleme: ", "Kısa yol önde: dur ve ileri git (W)",
             "Ekran", "Çözünürlük", "Grafik", "VSync", "Ses", "Tam ekran", "Pencere", "Açık", "Kapalı",
+            "RAYDA KAYA: önünde dur! ",
         };
 
         private static bool _loaded;

@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 namespace TSim.Runtime.Train
 {
     /// <summary>
-    /// İş panosunun Unity katmanı (ince). Bütün hesap saf C#'ta: JobBoard (işler, sıralama, en iyi 5,
+    /// İş panosunun Unity katmanı (ince). Bütün hesap saf C#'ta: MarketBoard (işler, sıralama, en iyi 5,
     /// otomatik yükleme), DeliveryLog (Insertion Sort), Leaderboard (Quick Sort), TrainChain (vagonlar).
     ///   E        : panoyu aç / kapat          Tab : sekme (İşler, En iyi 5, Teslimatlar, Skor tablosu)
     ///   1-6      : sütuna göre sırala          ↑ ↓ : satır seç          Enter : işi al
@@ -31,7 +31,7 @@ namespace TSim.Runtime.Train
 
         private TrainController _train;
         private TrainConsist _consist;
-        private JobBoard _board;
+        private MarketBoard _board;
         private DeliveryLog _log;
         private Leaderboard _leaderboard;
         private CargoInfo[] _info;
@@ -58,7 +58,7 @@ namespace TSim.Runtime.Train
         /// <summary>Panodaki içerik değişince artar: görünüm sadece o zaman yazıları yeniler.</summary>
         public int Version { get; private set; }
 
-        public JobBoard Board => _board;
+        public MarketBoard Board => _board;
         public DeliveryLog Log => _log;
         public Leaderboard Scores => _leaderboard;
         public int TopCount { get; private set; }
@@ -128,12 +128,12 @@ namespace TSim.Runtime.Train
                 return;
             }
             if (CurrentTab != Tab.Jobs) return;
-            if (kb.digit1Key.wasPressedThisFrame) Sort(JobBoard.Column.Cargo);
-            if (kb.digit2Key.wasPressedThisFrame) Sort(JobBoard.Column.From);
-            if (kb.digit3Key.wasPressedThisFrame) Sort(JobBoard.Column.To);
-            if (kb.digit4Key.wasPressedThisFrame) Sort(JobBoard.Column.Wagons);
-            if (kb.digit5Key.wasPressedThisFrame) Sort(JobBoard.Column.Km);
-            if (kb.digit6Key.wasPressedThisFrame) Sort(JobBoard.Column.Pay);
+            if (kb.digit1Key.wasPressedThisFrame) Sort(MarketBoard.Column.Cargo);
+            if (kb.digit2Key.wasPressedThisFrame) Sort(MarketBoard.Column.From);
+            if (kb.digit3Key.wasPressedThisFrame) Sort(MarketBoard.Column.To);
+            if (kb.digit4Key.wasPressedThisFrame) Sort(MarketBoard.Column.Wagons);
+            if (kb.digit5Key.wasPressedThisFrame) Sort(MarketBoard.Column.Km);
+            if (kb.digit6Key.wasPressedThisFrame) Sort(MarketBoard.Column.Pay);
             if (kb.downArrowKey.wasPressedThisFrame && Selected < _board.Count - 1) { Selected++; Changed(); }
             if (kb.upArrowKey.wasPressedThisFrame && Selected > 0) { Selected--; Changed(); }
             if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) TakeSelected();
@@ -162,7 +162,7 @@ namespace TSim.Runtime.Train
                 };
             }
 
-            _board = new JobBoard(nodes * jobsPerStation);
+            _board = new MarketBoard(nodes * jobsPerStation);
             _board.Generate(new System.Random(42), types, names, _info, _train.Planner, jobsPerStation, _consist.MaxWagons);
             _log = new DeliveryLog(64);
             _leaderboard = new Leaderboard(leaderboardSize, 7);
@@ -260,7 +260,7 @@ namespace TSim.Runtime.Train
             Changed();
         }
 
-        private void Sort(JobBoard.Column column)
+        private void Sort(MarketBoard.Column column)
         {
             _board.SortBy(column);
             Selected = 0;

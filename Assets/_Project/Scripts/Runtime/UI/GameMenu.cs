@@ -124,7 +124,7 @@ namespace TSim.Runtime.UI
             GameSession.MenuOpen = open;
             _panel.SetActive(open);
             for (int i = 0; i < _others.Length; i++)
-                if (_others[i] != _own) _others[i].enabled = !open || !_mainMode;   // duraklatmada HUD görünür kalır
+                if (_others[i] != _own) _others[i].enabled = !open;   // menü açıkken HUD / harita gizli (üst üste binmesin)
             if (_follow != null) _follow.enabled = !(open && _mainMode);
         }
 

@@ -14,7 +14,7 @@ namespace TSim.Runtime.Train
     /// Push / Pop O(1); kayıt struct, Update'te bellek ayrılmaz.
     /// </summary>
     [RequireComponent(typeof(TrainController), typeof(TrainConsist))]
-    public sealed class TimeRewind : MonoBehaviour
+    public sealed class TimeCompass : MonoBehaviour
     {
         [SerializeField, Min(1f)] private float seconds = 10f;
         [SerializeField, Min(0.02f)] private float interval = 0.1f;

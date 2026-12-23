@@ -28,7 +28,11 @@ namespace TSim.Runtime.UI
         private readonly string[] _switchTexts = new string[3];
         private readonly string[] _gearTexts = new string[2];
 
-        private Text _speed, _gear, _next, _switch, _time, _dest, _km, _wagons, _status, _curve, _log;
+        private Text _speed, _gear, _next, _switch, _time, _dest, _km, _wagons, _status, _curve, _log, _rock;
+        private string[] _rockTexts;       // "Rayda kaya: önünde dur! 320 m" (10 m adım), dil değişince kurulur
+        private const int RockSteps = 60;  // 0..600 m
+        private int _lastRock = -2;
+        private RailEvents _rail;
         private string[] _curveTexts;      // "Keskin makas: en fazla 47 km/s" (0..MaxKmh), dil değişince kurulur
         private int _lastSafe = -2;
         private bool _lastOver;
@@ -71,6 +75,8 @@ namespace TSim.Runtime.UI
             _wagons = Label(canvasGo.transform, font, new Vector2(0f, 1f), new Vector2(30f, -190f), 24, TextAnchor.UpperLeft);
             _status = Label(canvasGo.transform, font, new Vector2(0.5f, 0f), new Vector2(0f, 120f), 30, TextAnchor.LowerCenter);
             _curve = Label(canvasGo.transform, font, new Vector2(0f, 1f), new Vector2(30f, -230f), 28, TextAnchor.UpperLeft);
+            _rock = Label(canvasGo.transform, font, new Vector2(0f, 1f), new Vector2(30f, -270f), 30, TextAnchor.UpperLeft);
+            _rock.color = CurveDanger;
             _log = Label(canvasGo.transform, font, new Vector2(0.5f, 1f), new Vector2(0f, -30f), 24, TextAnchor.UpperCenter);
 
             _kmTexts = new string[1000];
@@ -83,6 +89,7 @@ namespace TSim.Runtime.UI
             if (train == null) return;
             _consist = train.GetComponent<TrainConsist>();
             _feed = train.GetComponent<TelegraphFeed>();
+            _rail = train.GetComponent<RailEvents>();
             if (_feed != null) _feed.Posted += OnPosted;     // telsiz mesajları (C# olayı)
             Rebuild();
             Loc.Changed += Rebuild;
@@ -133,6 +140,9 @@ namespace TSim.Runtime.UI
             }
             _curveTexts = new string[MaxKmh + 1];
             for (int i = 0; i <= MaxKmh; i++) _curveTexts[i] = Loc.T(Txt.CurveAhead) + i + " km/h";
+            _rockTexts = new string[RockSteps + 1];
+            for (int i = 0; i <= RockSteps; i++) _rockTexts[i] = Loc.T(Txt.RockAhead) + (i * 10) + " m";
+            _lastRock = -2;
             _lastSafe = -2;
             // Ekrandakiler yeni dilde yeniden yazılsın
             _lastWagons = -1; _lastNode = -1; _lastChoice = 2; _lastGear = -1; _lastDest = -2; _lastTenths = -2;
@@ -166,6 +176,14 @@ namespace TSim.Runtime.UI
                     _lastOver = over;
                     _curve.text = safeK < 0 ? "" : _curveTexts[safeK];
                     _curve.color = over ? CurveDanger : CurveWarn;
+                }
+
+                // Hattaki kaya: ne kadar ileride (10 m adımla; metin önceden hazır, bellek ayrılmaz)
+                int rock = _rail != null && _rail.TryObstacleAhead(out float rockM) ? Mathf.Clamp(Mathf.RoundToInt(rockM / 10f), 0, RockSteps) : -1;
+                if (rock != _lastRock && _rockTexts != null)
+                {
+                    _lastRock = rock;
+                    _rock.text = rock < 0 ? "" : _rockTexts[rock];
                 }
 
                 // GPS: hedef ve kalan mesafe (0.1 km adimla; sadece degisince yazilir)

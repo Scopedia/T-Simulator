@@ -148,6 +148,23 @@ namespace TSim.Editor
             return all;
         }
 
+        /// <summary>
+        /// Arazi malzemesi (URP Terrain/Lit) asset olarak: kodla Shader.Find yapılınca build bu shader'ı
+        /// paketlemiyor ve arazi pembe çıkıyordu. Asset'e bağlı olunca build onu da alır.
+        /// </summary>
+        public static Material TerrainMaterial()
+        {
+            Folder(Root + "Data/Materials");
+            string path = Root + "Data/Materials/Terrain.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(Shader.Find("Universal Render Pipeline/Terrain/Lit"));
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            return mat;
+        }
+
         /// <summary>Demiryolu olayları: Data/Events altında olay tanımları (yoksa oluşturur).</summary>
         public static RailEventDefinition[] RailEventDefs()
         {

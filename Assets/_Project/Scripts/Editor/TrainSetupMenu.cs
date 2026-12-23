@@ -114,6 +114,8 @@ namespace TSim.Editor
             var gso = new SerializedObject(gameMenu);
             gso.FindProperty("train").objectReferenceValue = train;
             var wso = new SerializedObject(world);                       // ağaç modelleri WorldBuilder'dan
+            wso.FindProperty("terrainMaterial").objectReferenceValue = ProjectSetupMenu.TerrainMaterial();
+            wso.ApplyModifiedProperties();
             var trees = gso.FindProperty("backdropTrees");
             trees.arraySize = 2;
             trees.GetArrayElementAtIndex(0).objectReferenceValue = wso.FindProperty("agacCam").objectReferenceValue;
